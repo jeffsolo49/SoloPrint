@@ -354,3 +354,5 @@ Orders before printing (new request, confirming details, quote sent, confirmed b
 ## Editable wait, bold owner text in emails, design link
 
 `renderWaitEditor` (To make page and the Orders overview queue note) edits rules `printDaysMin/Max/customDesignDays` in place (`saveWaitDays`, same values as Settings > Prices). In emails the owner's own words are bold and the automatic text normal: `mail` sends `htmlBody: emailHtml(body, m.bold)`; `m.bold` = lines of an owner message, details-check email, or lines changed in an edited/manual email (`ownerLines(written, automatic)`). Design share links are always `origin/?design=...` so the preview function (`api/design.js`) answers.
+
+Pre-orders take the same deposit as every order (rule `depositPercent`): `orderRules`/`payWording` no longer force "pay in full", so the confirmed email carries `{depositLink}` for pre-orders too.

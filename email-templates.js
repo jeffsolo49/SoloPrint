@@ -272,7 +272,6 @@ function orderRules(order, settings) {
   let out = rules;
   if (Object.keys(saved).length) out = Object.assign(rules, { colorRates: {}, colorFee: 0 }, saved);
   else if (order && order.phase && !beforeQuote(order.phase)) out = Object.assign(rules, LEGACY_RATES, { colorRates: {}, colorFee: 0 });
-  if (orderIsPreorder(order)) out.depositPercent = 0;   // pre-orders are paid in full
   return out;
 }
 // The rates a quote saves (and keeps), including any per-color rates.
@@ -412,10 +411,10 @@ function daysText(min, max) {
 }
 function aheadText(n) { return n === 0 ? 'no orders ahead of yours' : n + ' order' + (n === 1 ? '' : 's') + ' ahead of yours'; }
 // Wording for how paying works. With no deposit option (rule depositPercent 0, which is how pre-orders are
-// treated) everything is paid in full, in one Venmo payment.
+// applies) everything is paid in full, in one Venmo payment.
 function payWording(rec, rules) {
   const pct = Math.round(Number(rules && rules.depositPercent) || 0);
-  if (pct > 0 && !orderIsPreorder(rec)) return {
+  if (pct > 0) return {
     payIntro: 'To get in line, you have two choices:',
     secondPaymentNote: 'You will make a second Venmo payment for the rest when your print is done.',
     orPay: '2) Or pay everything now,',
