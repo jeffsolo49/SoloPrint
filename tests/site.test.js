@@ -2569,12 +2569,12 @@ const STATES = {
     assert(!page.errors.length, page.errors.join('; '));
     await page.close();
   });
-  await check('pre-orders: paid in full (no deposit), wording says so, and the ready date follows the timing settings', async () => {
+  await check('pre-orders: take the normal deposit (with a deposit link), and the ready date follows the timing settings', async () => {
     const db = fixtures();
     const page = await open(db);
     const r = await page.evaluate(() => { const o = { items: [{ preorder: true }], phase: 'quote_sent' }; const rules = orderRules(o, state.settings);
       return [rules.depositPercent, payWording(o, rules).howPaying, fmtShortDate(preorderReadyDate(1, { preorderTiming: { launch: '2030-01-10', days: 5, extraDays: 1, breaks: [] } }, new Date('2029-12-01')).toISOString())]; });
-    assert(r[0] === 0 && /pay in full/.test(r[1]) && /Jan 1[5-7]/.test(r[2]), JSON.stringify(r));
+    assert(r[0] === 75 && /deposit/.test(r[1]) && /Jan 1[5-7]/.test(r[2]), JSON.stringify(r));
     await page.close();
   });
   await check('pre-orders step 1: name and email first, saved at once, then the options; the owner sees who is interested', async () => {
