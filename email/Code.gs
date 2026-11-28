@@ -100,7 +100,7 @@ function messageEmail(msg, rec, site) {
   if (msg.sender === 'owner') {
     if (!customer) return null;
     const vars = emailVars(rec, (site && site.emails) || {}, site);
-    return { to: customer, replyTo: OWNER_EMAIL, subject: messageTag(rec) + ' ' + orderTitle(rec), body: text + '\n\n' + vars.footer };
+    return { to: customer, replyTo: OWNER_EMAIL, subject: messageTag(rec) + ' ' + orderTitle(rec), body: text + '\n\n' + vars.footer, bold: text.split('\n') };
   }
   const name = String(rec.clientName || '').trim() || 'A customer';
   return { to: OWNER_EMAIL, replyTo: customer || OWNER_EMAIL, subject: messageTag(rec) + ' Message from ' + name + ': ' + orderTitle(rec),
@@ -421,9 +421,24 @@ function sendAll(emails) {
 // Every email goes out as plain text plus the same text as HTML with its web links made into real links,
 // so links can be tapped in every mail app.
 function mail(m, replyTo) {
-  MailApp.sendEmail({ to: m.to, subject: m.subject, body: m.body, htmlBody: emailHtml(m.body), name: 'SoloPrint', replyTo: replyTo });
+  MailApp.sendEmail({ to: m.to, subject: m.subject, body: m.body, htmlBody: emailHtml(m.body, m.bold), name: 'SoloPrint', replyTo: replyTo });
 }
-function emailHtml(text) {
+// The owner's own words go in bold; the automatic text around them stays normal.
+// `ownerLines(written, automatic)`: the lines of `written` that the automatic text doesn't already have.
+function ownerLines(written, automatic) {
+  const auto = {};
+  String(automatic || '').split('\n').forEach(l => { auto[l.trim()] = true; });
+  return String(written || '').split('\n').map(l => l.trim()).filter(l => l && !auto[l]);
+}
+function emailHtml(text, bold) {
+  const strong = {};
+  (bold || []).forEach(l => { strong[String(l).trim()] = true; });
+  if (bold && bold.length) {
+    return '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;">' + String(text || '').split('\n').map(line => {
+      const html = emailHtml(line).replace(/^<div[^>]*>|<\/div>$/g, '');
+      return strong[line.trim()] && line.trim() ? '<strong>' + html + '</strong>' : html;
+    }).join('<br>') + '</div>';
+  }
   const safe = String(text || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const linked = safe.replace(/\bhttps?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/g, url => '<a href="' + url + '">' + url + '</a>');
   return '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;">' + linked.replace(/\n/g, '<br>') + '</div>';
@@ -623,7 +638,7 @@ function emailsFor(type, rec, old, custom, site) {
     const v = extra ? Object.assign({}, vars, extra) : vars;
     const mine = to === customer && Object.prototype.hasOwnProperty.call(edits, key) ? edits[key] : null;
     if (mine && String(mine.body || '').trim()) {
-      emails.push({ to, kind: key, subject: String(mine.subject || renderEmailText(t.subject, v)).replace(/\s+/g, ' ').trim().slice(0, 200), body: String(mine.body).slice(0, 10000) });
+      emails.push({ to, kind: key, subject: String(mine.subject || renderEmailText(t.subject, v)).replace(/\s+/g, ' ').trim().slice(0, 200), body: String(mine.body).slice(0, 10000), bold: ownerLines(mine.body, renderEmailText(t.body, v)) });
       return;
     }
     emails.push({ to, kind: key, subject: renderEmailText(t.subject, v).replace(/\s*\n\s*/g, ' '), body: renderEmailText(t.body, v) });
@@ -650,7 +665,7 @@ function emailsFor(type, rec, old, custom, site) {
     // Edited in the pop-up: send exactly what the owner wrote. Otherwise the usual template, filled in now.
     if (customer && String(mm.body || '').trim()) {
       const t = emailTemplate(mm.key, custom);
-      emails.push({ to: customer, kind: mm.key, subject: String(mm.subject || renderEmailText(t.subject, vars)).replace(/\s+/g, ' ').trim().slice(0, 200), body: String(mm.body).slice(0, 10000) });
+      emails.push({ to: customer, kind: mm.key, subject: String(mm.subject || renderEmailText(t.subject, vars)).replace(/\s+/g, ' ').trim().slice(0, 200), body: String(mm.body).slice(0, 10000), bold: ownerLines(mm.body, renderEmailText(t.body, vars)) });
     } else send(mm.key, customer);
     return emails;
   }
@@ -658,7 +673,7 @@ function emailsFor(type, rec, old, custom, site) {
   if (rec.phase !== old.phase && rec.phase === 'details_check') {
     // The owner wrote and checked this email on the site; send exactly that.
     const d = rec.detailsEmail || {};
-    if (customer && String(d.body || '').trim()) emails.push({ to: customer, kind: 'details_check', subject: String(d.subject || 'Quick check on your SoloPrint request').replace(/\s+/g, ' ').trim().slice(0, 200), body: String(d.body).slice(0, 10000) });
+    if (customer && String(d.body || '').trim()) emails.push({ to: customer, kind: 'details_check', subject: String(d.subject || 'Quick check on your SoloPrint request').replace(/\s+/g, ' ').trim().slice(0, 200), body: String(d.body).slice(0, 10000), bold: String(d.body).split('\n') });
     else send('details_check', customer);
   } else if (rec.phase !== old.phase) {
     const key = { quote_sent: 'quote', order_received: 'confirmed', final_payment_needed: 'final_payment_needed', delivered: 'delivered' }[rec.phase];

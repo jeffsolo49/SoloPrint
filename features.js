@@ -315,14 +315,35 @@ function ownerQueuePosition(b) {
   const at = queueTime(b);
   return at ? queueFromOrders(state.batches).filter(e => e.printing || (e.at && String(e.at) < String(at))).length + 1 : null;
 }
+// The wait customers are told ("Current wait"), editable right where the owner sees it.
+function renderWaitEditor() {
+  const r = currentRules();
+  return `<div class="queue-note wait-editor" id="wait-editor"><strong>The wait customers are told:</strong> ${daysText(r.printDaysMin, r.printDaysMax)} to print an existing design${r.customDesignDays ? `, plus ${r.customDesignDays} day${r.customDesignDays === 1 ? '' : 's'} for a custom design` : ''}, added to the orders ahead of them.
+    <div class="rules-grid" style="margin-top:8px;">
+      <div class="field"><label for="wait-min">Days to print, at least</label><input type="number" id="wait-min" min="0" step="1" value="${esc(r.printDaysMin)}" /></div>
+      <div class="field"><label for="wait-max">Days to print, at most</label><input type="number" id="wait-max" min="0" step="1" value="${esc(r.printDaysMax)}" /></div>
+      <div class="field"><label for="wait-custom">Extra days for a custom design</label><input type="number" id="wait-custom" min="0" step="1" value="${esc(r.customDesignDays)}" /></div>
+    </div>
+    <button type="button" class="btn-sm" id="wait-save" onclick="saveWaitDays()">Save the wait</button> <span class="field-help" id="wait-msg" role="status"></span></div>`;
+}
+async function saveWaitDays() {
+  const num = id => Math.max(0, Math.min(365, Math.round(Number((document.getElementById(id) || {}).value) || 0)));
+  const min = num('wait-min'), max = num('wait-max'), custom = num('wait-custom'), msg = document.getElementById('wait-msg');
+  if (max < min) { if (msg) msg.textContent = 'The "at most" days can\'t be fewer than "at least".'; return; }
+  try {
+    await saveSettings({ ...state.settings, rules: { ...(state.settings.rules || {}), printDaysMin: min, printDaysMax: max, customDesignDays: custom } }, state.settings);
+    render();
+    const m = document.getElementById('wait-msg'); if (m) m.textContent = 'Saved. Customers see the new wait.';
+  } catch (e) { if (msg) msg.textContent = "Couldn't save. Log in again and retry."; }
+}
 function renderOwnerQueue() {
   const queue = queueFromOrders(state.batches);
-  if (!queue.length) return '';
+  if (!queue.length) return renderWaitEditor();
   const rules = currentRules();
   let min = 0, max = 0;
   queue.forEach(e => { const d = e.printing ? [0, rules.printDaysMax] : orderDays(e.custom, rules); min += d[0]; max += d[1]; });
   const waiting = queue.filter(e => !e.at && !e.printing).length;
-  return `<div class="queue-note" style="margin-bottom:1rem;"><strong>Queue:</strong> ${queue.length} confirmed order${queue.length === 1 ? '' : 's'} (${queue.filter(e => e.custom).length} custom), ${daysText(min, max)} of work${waiting ? `; ${waiting} waiting for a deposit` : ''}. Places in line go by when the deposit (or full payment) came in. New customers are told they're behind these.</div>`;
+  return `<div class="queue-note" style="margin-bottom:1rem;"><strong>Queue:</strong> ${queue.length} confirmed order${queue.length === 1 ? '' : 's'} (${queue.filter(e => e.custom).length} custom), ${daysText(min, max)} of work${waiting ? `; ${waiting} waiting for a deposit` : ''}. Places in line go by when the deposit (or full payment) came in. New customers are told they're behind these.</div></div>${renderWaitEditor()}`;
 }
 
 // ── LEFTOVER ROLL BALANCES (customer) ─────────────────────────────────────
@@ -5619,6 +5640,7 @@ function renderEtsyTodoPage() {
         <div><h2 class="section-title">To make</h2><div class="section-sub">Every part still to print, from your site orders and your Etsy orders, in one list you can tick off and print</div></div>
       </div>
     </div>
+    ${renderWaitEditor()}
     <div class="alert error" id="todo-err"></div>
     ${state.todoMsg ? `<div class="alert success" style="display:block;" role="status">${esc(state.todoMsg)}</div>` : ''}
     <div class="card" id="todo-orders">

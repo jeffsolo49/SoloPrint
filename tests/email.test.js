@@ -289,6 +289,15 @@ function fetchStub(calls) {
   return { fetch: (url, opt) => { calls.push({ fn: url.split('/rpc/')[1] || url, args: JSON.parse((opt && opt.payload) || '{}') });
     return { getResponseCode: () => 200, getContentText: () => (/record_messages/.test(url) ? '1' : /site_settings/.test(url) ? '[]' : '[]') }; } };
 }
+check('what you write is bold; the automatic text around it is normal', () => {
+  const sent = [], calls = [];
+  const ctx = load({ MailApp: { sendEmail: m => sent.push(m) }, UrlFetchApp: fetchStub(calls) });
+  ctx.doPost({ postData: { contents: JSON.stringify({ secret: SECRET, type: 'MESSAGE', message: { sender: 'owner', via: 'site', body: 'Blue works.\nI can start Friday.' }, record: at({}) }) } });
+  const h = sent[0].htmlBody;
+  assert(h.includes('<strong>Blue works.</strong><br><strong>I can start Friday.</strong>') && !/<strong>[^<]*\?o=/.test(h), 'your message bold, footer not: ' + h);
+  assert(ctx.ownerLines('Hi Jane\nMy own line\nThanks', 'Hi Jane\nThanks').join('|') === 'My own line', 'only changed lines count as yours');
+  assert(!/<strong>/.test(ctx.emailHtml('plain text')), 'no bold without owner text');
+});
 check('your message from the site is emailed to the customer, tagged with the order', () => {
   const sent = [], calls = [];
   const ctx = load({ MailApp: { sendEmail: m => sent.push(m) }, UrlFetchApp: fetchStub(calls) });
