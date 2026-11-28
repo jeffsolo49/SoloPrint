@@ -350,3 +350,7 @@ Walk-through script idea: the customer flows were tested as a phone user (390px)
 ## Timed out (archive)
 
 Orders before printing (new request, confirming details, quote sent, confirmed but no deposit) can be archived with More actions > "Mark as timed out (archive)" (`deskTimeOut`, `canTimeOut`): the order gets `timedOut: { at }`, lands in the desk's fourth tab "Timed out" (`deskTone` = 'timed', `isTimedOut`), leaves needs/bell notes, and Code.gs skips it for quote reminders and the weekly "waiting for approval" count. "Restore to active orders" (`deskRestore`) clears it; it also lifts by itself when the customer approves after `timedOut.at` or writes (`conversationStatus` 'you'). Nothing is emailed either way; no SQL.
+
+## Editable wait, bold owner text in emails, design link
+
+`renderWaitEditor` (To make page and the Orders overview queue note) edits rules `printDaysMin/Max/customDesignDays` in place (`saveWaitDays`, same values as Settings > Prices). In emails the owner's own words are bold and the automatic text normal: `mail` sends `htmlBody: emailHtml(body, m.bold)`; `m.bold` = lines of an owner message, details-check email, or lines changed in an edited/manual email (`ownerLines(written, automatic)`). Design share links are always `origin/?design=...` so the preview function (`api/design.js`) answers.

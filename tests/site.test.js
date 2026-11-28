@@ -3036,6 +3036,19 @@ const STATES = {
     assert(await page.evaluate(() => !!document.querySelector('#before-send #preorder-summary') && !!document.querySelector('#before-send #gift-card') && document.querySelectorAll('#preorder-summary, #gift-card').length === 2), 'the summary and the gift option sit in one card');
     await page.close();
   });
+  await check('the wait customers are told is editable where the owner sees it (To make and Orders overview)', async () => {
+    const db = fixtures();
+    const page = await open(db);
+    await page.evaluate(asOwner('etsytodo'));
+    await page.waitForSelector('#wait-editor');
+    await page.fill('#wait-min', '3'); await page.fill('#wait-max', '6');
+    await page.click('#wait-save');
+    await page.waitForFunction(() => state.settings.rules && state.settings.rules.printDaysMax === 6);
+    assert(db.settings.rules.printDaysMin === 3 && db.settings.rules.printDaysMax === 6, JSON.stringify(db.settings.rules));
+    assert(/3-6 days/.test(await page.textContent('#wait-editor')), await page.textContent('#wait-editor'));
+    assert(!page.errors.length, page.errors.join('; '));
+    await page.close();
+  });
   await check('timed out: the owner archives a quiet order, it leaves the active tabs, and restoring brings it back', async () => {
     const db = fixtures();
     const page = await open(db);

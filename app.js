@@ -3776,7 +3776,7 @@ function findDesign(ref) {
 }
 function designLink(id) {
   const g = state.gallery.find(x => x.id === id);
-  return `${location.origin}${location.pathname}?design=${encodeURIComponent(g ? designSlug(g) : id)}`;
+  return `${location.origin}/?design=${encodeURIComponent(g ? designSlug(g) : id)}`;
 }
 function setDesignUrl(id) {
   const params = new URLSearchParams(location.search);
