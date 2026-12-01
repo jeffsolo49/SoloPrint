@@ -58,6 +58,10 @@ const RULE_FIELDS = [
     ['draftReminderDays', 'Unfinished request reminder (days after they stop)', 1],
     ['lowStockGrams', 'Warn when a color is down to (g)', 50]
   ]],
+  ['Price adjustment (customers never see this line)', [
+    ['hiddenAdd', 'Added to every calculated print price ($; grams and time stay real)', 0.25, v => v > 0 ? `Every calculated print costs $${Number(v).toFixed(2)} more. Filament and time tracking are not touched.` : 'Nothing added.'],
+    ['minPrice', 'Lowest price for one calculated print ($; 0 = no minimum)', 0.5, v => v > 0 ? `A calculated print never costs less than $${Number(v).toFixed(2)}.` : 'No minimum.']
+  ]],
   ['Order queue (the wait customers are told)', [
     ['printDaysMin', 'Days to print an existing design, at least', 1],
     ['printDaysMax', 'Days to print an existing design, at most', 1],
@@ -2382,6 +2386,10 @@ const OWNER_WIKI = [
     steps: ['Orders > Inbox: one checklist of what waits on you: new requests and steps, customer messages, color ideas, photos and reviews to approve, "tell me when it is back" and "I would buy this" notes, low filament. Filter by Orders, Messages, Photos and reviews, Ideas and notes or Filament; tick each when done (or "Mark all done"); ticked ones go under Done. Tapping a notification on the bell opens the Inbox (orders still open the order).', 'Real photos: when you edit a design, "Real photos" (the finished print in real life) sits above "Photos". Customers see real photos first; no real photos means the other photos are used.', 'Customer photos: on a shipped order the customer can tap "Share a photo of your print". It waits in your Inbox: Approve shows it on that design\'s page (under "Photos from customers"), Dismiss throws it away.', 'The design page now goes photos, then colors and price, then the description.', 'Start here: three buttons at the top of the home page (a design, an idea, a custom part). Change the words in Settings > Wording > "Start here and ideas coming soon", or switch it off in Settings > Show / hide.', 'Ideas coming soon: Designs > "Ideas coming soon". Add an idea (name, a line, a picture). It shows on the home page with an "I would buy this" button that saves the visitor\'s name and email. You see how many want each one, can copy their emails, and "Make it a design" starts a hidden design from it.', 'Quote reminder: the email 3 days after an unanswered quote now offers to change colors, answer questions or adjust the size. Edit it in Settings > Emails.', 'Pre-order nudge: a day after someone picks pre-order colors and leaves their email but does not send a request, they get one email with a link back to their choices (Settings > Emails > Pre-order nudge). It needs supabase/drafts.sql run once more.'], go: ['dashboard', ''] },
   { id: 'footer-size', area: 'Settings', title: 'Footer, policy pages, contact email, size and material', keys: 'footer policy privacy returns refund shipping timing contact email size height width depth dimensions material PLA where is my order',
     steps: ['Every customer page ends with a footer: "Where\'s my order?", Shipping and timing, If something goes wrong, Privacy, and your contact details.', 'Settings > About, links & reviews > "Footer: contact and policy pages": type a contact email (optional) and read each policy page. I wrote starting text from how your shop works: change anything that is not how you want it. Untick "Show this page in the footer" to hide one. "Use the starting text again" puts mine back. Tap Save settings.', 'Size: edit a design, find "Size and material". Type Height, Width and Depth of the fully built design and pick inches or centimeters. Pick one of the design\'s photos to show them on (the labels are drawn on it), or "No photo (text only)".', 'Material: leave blank for PLA, or type another material for that design. Customers see "Material: PLA" on every design page.'], go: ['settings', 'about'] },
+  { id: 'sales', area: 'Designs', title: 'Sales and discounts (shiny SALE sticker)', keys: 'sale discount sticker coupon percent off holiday price lower',
+    steps: ['Designs > the "Sales and discounts" fold.', 'Type a name, pick Percent off or Dollars off each print, type the amount, optionally set start and end dates, and tick the designs (tick none for every design). Tap "Add sale".', 'While it runs, those designs show a big shiny SALE sticker on the gallery and the design page, and the price customers see and are quoted is lower. A price you typed yourself on an order is never changed.', '"Turn off" pauses a sale; "Remove" deletes it. Switch the whole thing off in Settings > Show / hide.'], go: ['gallery'] },
+  { id: 'hidden-price', area: 'Settings', title: 'Add to the price without showing it (and a lowest price)', keys: 'hidden add price adjust minimum cheaper algorithm markup',
+    steps: ['Settings > Prices and rules > "Price adjustment".', '"Added to every calculated print price" adds that many dollars to each calculated print. Customers just see a higher price: there is no line for it, and filament grams and print time stay the real numbers.', '"Lowest price for one calculated print" stops anything from coming out cheaper than that.', 'Quotes already sent keep the prices they were sent with. Designs with a set price and prices you type on an order are not changed by this.'], go: ['settings', 'prices'] },
   { id: 'wizard', area: 'Designs', title: 'Add a design step by step (wizard)', keys: 'wizard new design add create step by step guide',
     steps: ['Designs > Add a design (wizard). Short steps that adapt to your answers: name (and whether it is a pre-order), photos, price and time, parts, color ideas, accessories, versions, color editions, pre-order settings (only for pre-orders), finish.', 'Skip anything: grams, print time and price can wait. Tap a step number to jump back.', 'On the last step, tick "Show it on the site now" or leave it hidden, then tap "Create the design".'], go: ['newdesign', ''] },
   { id: 'setups', area: 'Designs', title: 'Set-ups: reuse a design for future items', keys: 'set-up setup template reuse copy design accessories save new item',
@@ -3338,6 +3346,7 @@ const FEATURE_SWITCHES = [
   ['startHere', '"Start here" buttons at the top of the home page'],
   ['footer', 'Footer: contact, policy pages and "Where\'s my order?"'],
   ['soonIdeas', '"Ideas coming soon" area'],
+  ['sales', 'Sales stickers and discounts on designs'],
   ['leftoverRolls', '"Your leftover rolls" card on My Requests'],
   ['videos', 'Videos on design pages'],
   ['designParts', 'Parts and a color per part on designs'],
@@ -3581,7 +3590,7 @@ function designEstimateItem(g, colors, opts) {
 }
 // `opts` (design page only): the add-ons and logo the customer ticked there (`designOpts`).
 function designEstimate(g, colors, opts) {
-  if (g.price > 0 && !opts) return g.price;
+  if (g.price > 0 && !opts) return saleAdjust(g.price, saleFieldsFor(g));
   const item = designEstimateItem(g, colors, opts);
   if (fixedPrice(item) !== null) return calcPerPrint(0, 0, item);
   const mins = Number(item.knownMinutes) || g.minutes;
@@ -6132,7 +6141,7 @@ function renderDesignFolds() {
   const lists = renderPreorderLists() + renderPreorderLeads(), setups = renderSetups();
   const fold = (title, inner) => inner ? `<details class="card fold-card" id="fold-${title.toLowerCase().replace(/[^a-z]+/g, '-')}" ${state.galleryFolds && state.galleryFolds[title] ? 'open' : ''} ontoggle="(state.galleryFolds = state.galleryFolds || {})['${title}'] = this.open"><summary class="fold-summary"><h3 class="card-title">${esc(title)}</h3></summary>${inner}</details>` : '';
   const sheet = lists ? '<div class="field"><button type="button" class="btn-sm" id="preorder-sheet" onclick="downloadPreorderInterest()">Download pre-order interest (spreadsheet)</button><div class="field-help">Everyone who left their name and email, and every pre-order request, in one spreadsheet.</div></div>' : '';
-  return fold('Ideas coming soon', renderSoonOwner()) + fold('Pre-orders', renderPreorderDashboard() + sheet + lists) + fold('Set-ups', setups);
+  return fold('Sales and discounts', renderSalesOwner()) + fold('Ideas coming soon', renderSoonOwner()) + fold('Pre-orders', renderPreorderDashboard() + sheet + lists) + fold('Set-ups', setups);
 }
 function toggleDesignOpt(id) { state.galleryOpt = state.galleryOpt === id ? '' : id; render(); document.getElementById(`gallery-opt-${id}`)?.focus(); }
 function setFormPreorder(on) {
@@ -8000,3 +8009,67 @@ function renderSentNote() {
     <div>I'll look it over and email a quote to ${esc(n.email)}${state.settings.about.replyTime ? ` (${esc(state.settings.about.replyTime.replace(/^I\s+/i, 'I '))})` : ''}. Nothing is charged until you tap "Looks good" on the quote. Your request is below, and you can track it here.</div>
     <button type="button" class="btn-sm" onclick="state.sentNote = null; render();">Got it</button></div>`;
 }
+
+
+// ── SALES AND DISCOUNTS ──────────────────────────────────────────────────
+// settings.sales [{ id, name, kind 'percent' | 'amount', value, designs [ids] (none = every design), starts, ends, live }].
+// A running sale puts a shiny sticker on its designs and takes the discount off the price (item.salePct / saleOff).
+function saleRunning(x, today) {
+  const d = today || new Date().toLocaleDateString('en-CA');
+  return x.live !== false && (!x.starts || x.starts <= d) && (!x.ends || x.ends >= d);
+}
+function saleFieldsFor(g) {
+  if (!g || !g.id || !state.settings || !featureOn('sales')) return {};
+  const list = (state.settings.sales || []).filter(x => saleRunning(x) && (!(x.designs || []).length || x.designs.includes(g.id)));
+  if (!list.length) return {};
+  const base = Number(g.price) > 0 ? Number(g.price) : 20;   // to pick the better of a % and a $ sale
+  const worth = x => x.kind === 'amount' ? x.value : base * x.value / 100;
+  const best = list.slice().sort((a, b) => worth(b) - worth(a))[0];
+  return best.kind === 'amount' ? { salePct: 0, saleOff: best.value, saleName: best.name } : { salePct: best.value, saleOff: 0, saleName: best.name };
+}
+function saleLabel(f) { return f.salePct ? `${Math.round(f.salePct)}% OFF` : `$${Number(f.saleOff).toFixed(Number(f.saleOff) % 1 ? 2 : 0)} OFF`; }
+function renderSaleSticker(g, inline) {
+  const f = saleFieldsFor(g);
+  if (!f.salePct && !f.saleOff) return '';
+  return `<span class="sale-sticker${inline ? ' inline' : ''}" role="img" aria-label="On sale: ${esc(f.saleName)}, ${saleLabel(f)}"><b>SALE</b><span>${esc(saleLabel(f))}</span></span>`;
+}
+function renderSalesOwner() {
+  const f = state.saleForm || (state.saleForm = { name: '', kind: 'percent', value: '', designs: [], starts: '', ends: '' });
+  const list = state.settings.sales || [], designs = (state.gallery || []).filter(g => g.title).sort((a, b) => String(a.title).localeCompare(String(b.title)));
+  const when = x => x.starts || x.ends ? `${x.starts ? 'from ' + x.starts : ''}${x.starts && x.ends ? ' ' : ''}${x.ends ? 'to ' + x.ends : ''}` : 'no dates';
+  const names = x => (x.designs || []).length ? x.designs.map(id => ((state.gallery || []).find(g => g.id === id) || {}).title || 'a removed design').join(', ') : 'every design';
+  return `<div class="card" id="sales-owner"><h3 class="card-title">Sales and discounts</h3>
+    <div class="field-help">A running sale puts a big shiny SALE sticker on its designs (on the gallery and the design page) and takes the discount off the price customers see and are quoted. Your own typed prices on an order are never changed.</div>
+    <div class="row2"><div class="field"><label for="sale-name">Sale name</label><input type="text" id="sale-name" maxlength="60" value="${esc(f.name)}" placeholder="e.g. Holiday sale" oninput="state.saleForm.name = this.value" /></div>
+      <div class="field"><label for="sale-kind">Discount type</label><select id="sale-kind" onchange="state.saleForm.kind = this.value; render();"><option value="percent" ${f.kind === 'percent' ? 'selected' : ''}>Percent off</option><option value="amount" ${f.kind === 'amount' ? 'selected' : ''}>Dollars off each print</option></select></div></div>
+    <div class="row2"><div class="field"><label for="sale-value">${f.kind === 'amount' ? 'Dollars off' : 'Percent off (1 to 90)'}</label><input type="number" id="sale-value" min="0" step="${f.kind === 'amount' ? '0.5' : '1'}" value="${esc(f.value)}" oninput="state.saleForm.value = this.value" /></div>
+      <div class="field"><label for="sale-starts">Starts (optional)</label><input type="date" id="sale-starts" value="${esc(f.starts)}" oninput="state.saleForm.starts = this.value" /></div></div>
+    <div class="row2"><div class="field"><label for="sale-ends">Ends (optional, last day)</label><input type="date" id="sale-ends" value="${esc(f.ends)}" oninput="state.saleForm.ends = this.value" /></div></div>
+    <fieldset class="sale-designs"><legend>Which designs (tick none for every design)</legend>
+      ${designs.length ? designs.map(g => `<label class="check-row"><input type="checkbox" id="sale-d-${esc(g.id)}" ${f.designs.includes(g.id) ? 'checked' : ''} onchange="toggleSaleDesign('${esc(g.id)}', this.checked)" /> ${esc(g.title)}</label>`).join('') : '<div class="field-help">Add designs first.</div>'}
+    </fieldset>
+    <div style="margin-top:8px;"><button type="button" class="btn-sm" id="sale-add" onclick="addSale()">Add sale</button> <span class="field-help" id="sale-status" role="status"></span></div>
+    ${list.length ? `<ul class="soon-owner-list">${list.map(x => `<li><div><strong>${esc(x.name)}</strong> · ${x.kind === 'amount' ? '$' + x.value + ' off' : x.value + '% off'} · ${esc(when(x))}<div class="field-help">${esc(names(x))}${saleRunning(x) ? ' · running now' : x.live === false ? ' · switched off' : ' · not running today'}</div></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="btn-sm" onclick="toggleSale('${esc(x.id)}')">${x.live === false ? 'Turn on' : 'Turn off'}</button><button type="button" class="btn-sm danger" onclick="removeSale('${esc(x.id)}')">Remove</button></div></li>`).join('')}</ul>` : '<p class="field-help">No sales yet.</p>'}
+  </div>`;
+}
+function toggleSaleDesign(id, on) {
+  const f = state.saleForm; if (!f) return;
+  f.designs = on ? f.designs.concat([id]) : f.designs.filter(x => x !== id);
+}
+async function saveSales(next) {
+  try { await saveSettings({ ...state.settings, sales: next }); state.settingsDraft = null; render(); return true; }
+  catch (e) { softNote("Couldn't save. Check you're logged in."); return false; }
+}
+async function addSale() {
+  const f = state.saleForm, say = x => { const el = document.getElementById('sale-status'); if (el) el.textContent = x; };
+  if (!f) return;
+  const value = Number(f.value);
+  if (!String(f.name).trim()) { say('Give the sale a name.'); return; }
+  if (!(value > 0) || (f.kind === 'percent' && value > 90)) { say(f.kind === 'percent' ? 'Type a percent from 1 to 90.' : 'Type the dollars off.'); return; }
+  if (f.starts && f.ends && f.ends < f.starts) { say('The end date is before the start date.'); return; }
+  const list = (state.settings.sales || []).concat([{ id: 'sale-' + Date.now().toString(36), name: f.name.trim(), kind: f.kind, value, designs: f.designs.slice(), starts: f.starts, ends: f.ends, live: true }]).slice(-20);
+  if (await saveSales(list)) { state.saleForm = { name: '', kind: 'percent', value: '', designs: [], starts: '', ends: '' }; render(); softNote('Sale added.'); }
+}
+function toggleSale(id) { saveSales((state.settings.sales || []).map(x => x.id === id ? { ...x, live: x.live === false } : x)); }
+function removeSale(id) { if (confirm('Remove this sale?')) saveSales((state.settings.sales || []).filter(x => x.id !== id)); }

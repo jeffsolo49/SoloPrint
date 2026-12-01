@@ -551,6 +551,7 @@ function cleanItem(it) {
     })).filter(p => p.name),
     galleryId: /^[A-Za-z0-9_-]{1,64}$/.test(String(it.galleryId)) ? it.galleryId : '',
     setPrice: cleanNumber(it.setPrice),
+    salePct: Math.max(0, Math.min(90, Number(it.salePct) || 0)), saleOff: Math.max(0, Math.min(1000, Number(it.saleOff) || 0)), saleName: cleanText(it.saleName, 60),
     ownerPrice: it.ownerPrice !== null && it.ownerPrice !== undefined && it.ownerPrice !== '' && Number(it.ownerPrice) >= 0 && Number(it.ownerPrice) <= 100000 ? Number(it.ownerPrice) : null,
     modeDrafts: cleanModeDrafts(it.modeDrafts)
   };
@@ -559,7 +560,7 @@ function cleanItem(it) {
 // What a customer typed under each of the three choices, kept when they switch to another choice so
 // switching back brings it back (and it's part of their saved draft).
 const MODE_FIELDS = ['link', 'name', 'notes', 'imageLinks', 'previewImage', 'grams', 'printHours', 'printMinutes',
-  'knownMinutes', 'knownFromLibrary', 'knownPrompted', 'estimateSource', 'estimateNote', 'showTime', 'galleryId', 'setPrice'];
+  'knownMinutes', 'knownFromLibrary', 'knownPrompted', 'estimateSource', 'estimateNote', 'showTime', 'galleryId', 'setPrice', 'salePct', 'saleOff', 'saleName'];
 // The color choices belong to the choice they were made under: a past design's part colors must not be mixed up
 // with the colors picked for "I have an idea", so they are kept and brought back with it.
 const MODE_COLOR_FIELDS = ['filType', 'color', 'colorId', 'specialColor', 'useLeftover', 'leftoverFrom', 'extraColors', 'designParts', 'mainParts', 'basePrice', 'baseMinutes'];
@@ -2004,7 +2005,8 @@ function galleryItemFields(g) {
     knownFromLibrary: !(g.price > 0) && !!(g.minutes && g.grams), knownPrompted: true, previewImage: g.photos[0] || '',
     estimateSource: `the ${galleryName()} gallery`, setPrice: g.price > 0 ? g.price : null,
     designParts: featureOn('designParts') ? (g.parts || []).map(p => ({ ...p, colorId: p.defaultColor || '', include: !p.optional })) : [], extraColors: [], mainParts: '',
-    basePrice: g.price > 0 ? g.price : null, baseMinutes: g.minutes || null, preorder: !!g.preorder, colorFeeIncluded: !!g.colorFeeIncluded
+    basePrice: g.price > 0 ? g.price : null, baseMinutes: g.minutes || null, preorder: !!g.preorder, colorFeeIncluded: !!g.colorFeeIncluded,
+    ...saleFieldsFor(g)
   };
 }
 
@@ -2023,7 +2025,7 @@ function changeGalleryPick(i) {
   const item = state.draftItems[i];
   if (!item) return;
   const blank = blankItem();
-  ['name', 'galleryId', 'grams', 'knownMinutes', 'knownFromLibrary', 'knownPrompted', 'previewImage', 'estimateSource', 'setPrice'].forEach(f => { item[f] = blank[f]; });
+  ['name', 'galleryId', 'grams', 'knownMinutes', 'knownFromLibrary', 'knownPrompted', 'previewImage', 'estimateSource', 'setPrice', 'salePct', 'saleOff', 'saleName'].forEach(f => { item[f] = blank[f]; });
   if ((item.designParts || []).length) { item.extraColors = []; item.mainParts = ''; }
   item.designParts = [];
   render();
@@ -3168,6 +3170,16 @@ function cleanSettings(raw) {
       date: /^\d{4}-\d{2}-\d{2}$/.test(String(p && p.date)) ? p.date : ''
     })).filter(p => p.id && p.photos.length),
     soonShowAt: Math.max(0, Math.min(1000, parseInt(d.soonShowAt, 10) >= 0 ? parseInt(d.soonShowAt, 10) : 5)),   // show "N people want this" once at least this many do (0 = never)
+    sales: (Array.isArray(d.sales) ? d.sales : []).slice(0, 20).map(x => ({
+      id: /^[a-z0-9-]{1,40}$/.test(String(x && x.id)) ? x.id : '',
+      name: cleanText(x && x.name, 60).trim(),
+      kind: x && x.kind === 'amount' ? 'amount' : 'percent',
+      value: Math.max(0, Math.min(x && x.kind === 'amount' ? 1000 : 90, Number(x && x.value) || 0)),
+      designs: (Array.isArray(x && x.designs) ? x.designs : []).map(v => String(v).slice(0, 80)).slice(0, 200),   // none = every design
+      starts: /^\d{4}-\d{2}-\d{2}$/.test(String(x && x.starts)) ? x.starts : '',
+      ends: /^\d{4}-\d{2}-\d{2}$/.test(String(x && x.ends)) ? x.ends : '',
+      live: !(x && x.live === false)
+    })).filter(x => x.id && x.name && x.value > 0),
     soonIdeas: (Array.isArray(d.soonIdeas) ? d.soonIdeas : []).slice(0, 12).map(x => ({
       id: /^[a-z0-9-]{1,40}$/.test(String(x && x.id)) ? x.id : '',
       title: cleanText(x && x.title, 80).trim(),
@@ -3880,7 +3892,7 @@ function renderWorkDetail(g) {
   applyShareParams(g);
   return `
     <div id="work-detail" class="work-detail-head">
-      <h2 class="section-title">${esc(g.title || 'Untitled')}</h2>
+      <h2 class="section-title">${esc(g.title || 'Untitled')} ${renderSaleSticker(g, true)}</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button class="btn-sm" type="button" onclick="copyDesignLink('${esc(g.id)}', this)">Copy link</button>
         <button class="btn-sm" type="button" onclick="closeWork()">Close</button>
@@ -3980,7 +3992,7 @@ function renderGalleryPhoto(g) {
   const photo = g.photos[0];
   return `<div class="gallery-photo gallery-photo-open" id="gphoto-${esc(g.id)}" onclick="openWork('${esc(g.id)}')">${photo
     ? thumbImg(photo, g.title, 'text')
-    : 'No photo yet'}</div>
+    : 'No photo yet'}${renderSaleSticker(g)}</div>
     ${g.photos.length > 1 ? `<div class="gallery-thumbs">${g.photos.map((u, n) => `<button type="button" class="thumb-btn" onclick="showGalleryPhoto('${esc(g.id)}', ${n})" aria-label="Show photo ${n + 1} of ${esc(g.title)}">${thumbImg(u, '', 'thumb')}</button>`).join('')}</div>` : ''}`;
 }
 
@@ -3988,7 +4000,7 @@ function showGalleryPhoto(id, n) {
   const el = document.getElementById(`gphoto-${id}`);
   const g = state.gallery.find(x => x.id === id);
   const src = g && g.photos[n];
-  if (el && src) el.innerHTML = thumbImg(src, g.title, 'text');
+  if (el && src) el.innerHTML = thumbImg(src, g.title, 'text') + renderSaleSticker(g);
 }
 
 function renderGalleryTab() {
