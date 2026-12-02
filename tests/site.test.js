@@ -3049,18 +3049,18 @@ const STATES = {
     assert(!page.errors.length, page.errors.join('; '));
     await page.close();
   });
-  await check('hidden price add and minimum change prices without touching grams or time; sales add a sticker and a discount', async () => {
+  await check('flat fee and minimum change prices without touching grams or time; sales add a sticker and a discount', async () => {
     const db = fixtures();
     const page = await open(db);
     const r = await page.evaluate(() => {
       const base = shopRules({}), rules = { ...base };
       const plain = printPrice(60, 20, 'color', rules);
-      const added = printPrice(60, 20, 'color', { ...rules, hiddenAdd: 2.5 });
+      const added = printPrice(60, 20, 'color', { ...rules, baseFee: rules.baseFee + 2.5 });
       const floor = printPrice(1, 1, 'color', { ...rules, minPrice: 9 });
       const sale = printPrice(60, 20, { filType: 'color', salePct: 10 }, rules);
       const own = printPrice(60, 20, { filType: 'color', ownerPrice: 10, salePct: 50 }, rules);
-      const oldQuote = orderRules({ phase: 'quote_sent', rates: { baseFee: 2, minuteRate: 0.024, gramRate: 0.024, specialGramRate: 0.034 } }, { rules: { hiddenAdd: 5 } });
-      return [plain, added, floor, sale, own, oldQuote.hiddenAdd];
+      const oldQuote = orderRules({ phase: 'quote_sent', rates: { baseFee: 2, minuteRate: 0.024, gramRate: 0.024, specialGramRate: 0.034 } }, { rules: { minPrice: 5 } });
+      return [plain, added, floor, sale, own, oldQuote.minPrice];
     });
     assert(Math.abs(r[1] - r[0] - 2.5) < 1e-9 && r[2] === 9 && Math.abs(r[3] - r[0] * 0.9) < 1e-9 && r[4] === 10 && r[5] === 0, JSON.stringify(r));
     // owner sets a sale on the sample design; customers see the sticker and the lower price
