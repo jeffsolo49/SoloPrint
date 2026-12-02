@@ -35,7 +35,7 @@ function renderVacationSettings(d) {
 // Everything here is saved in site settings, so changing a price or wording never needs a code change.
 const RULE_FIELDS = [
   ['Prices', [
-    ['baseFee', 'Base fee per print ($)', 0.5],
+    ['baseFee', 'Flat fee added to every print ($)', 0.5, v => `Every calculated print starts at $${Number(v).toFixed(2)} before print time and filament. Raise it to lift every price.`],
     ['minuteRate', 'Print time ($ per minute)', 0.001, m => `$${(m * 60).toFixed(2)} per hour`],
     ['gramRate', 'Filament, regular colors ($ per gram)', 0.001, g => `$${(g * 1000).toFixed(2)} per kg`],
     ['specialGramRate', 'Filament, special colors ($ per gram)', 0.001, g => `$${(g * 1000).toFixed(2)} per kg`],
@@ -58,8 +58,7 @@ const RULE_FIELDS = [
     ['draftReminderDays', 'Unfinished request reminder (days after they stop)', 1],
     ['lowStockGrams', 'Warn when a color is down to (g)', 50]
   ]],
-  ['Price adjustment (customers never see this line)', [
-    ['hiddenAdd', 'Added to every calculated print price ($; grams and time stay real)', 0.25, v => v > 0 ? `Every calculated print costs $${Number(v).toFixed(2)} more. Filament and time tracking are not touched.` : 'Nothing added.'],
+  ['Flat fee and lowest price', [
     ['minPrice', 'Lowest price for one calculated print ($; 0 = no minimum)', 0.5, v => v > 0 ? `A calculated print never costs less than $${Number(v).toFixed(2)}.` : 'No minimum.']
   ]],
   ['Order queue (the wait customers are told)', [
@@ -2388,8 +2387,8 @@ const OWNER_WIKI = [
     steps: ['Every customer page ends with a footer: "Where\'s my order?", Shipping and timing, If something goes wrong, Privacy, and your contact details.', 'Settings > About, links & reviews > "Footer: contact and policy pages": type a contact email (optional) and read each policy page. I wrote starting text from how your shop works: change anything that is not how you want it. Untick "Show this page in the footer" to hide one. "Use the starting text again" puts mine back. Tap Save settings.', 'Size: edit a design, find "Size and material". Type Height, Width and Depth of the fully built design and pick inches or centimeters. Pick one of the design\'s photos to show them on (the labels are drawn on it), or "No photo (text only)".', 'Material: leave blank for PLA, or type another material for that design. Customers see "Material: PLA" on every design page.'], go: ['settings', 'about'] },
   { id: 'sales', area: 'Designs', title: 'Sales and discounts (shiny SALE sticker)', keys: 'sale discount sticker coupon percent off holiday price lower',
     steps: ['Designs > the "Sales and discounts" fold.', 'Type a name, pick Percent off or Dollars off each print, type the amount, optionally set start and end dates, and tick the designs (tick none for every design). Tap "Add sale".', 'While it runs, those designs show a big shiny SALE sticker on the gallery and the design page, and the price customers see and are quoted is lower. A price you typed yourself on an order is never changed.', '"Turn off" pauses a sale; "Remove" deletes it. Switch the whole thing off in Settings > Show / hide.'], go: ['gallery'] },
-  { id: 'hidden-price', area: 'Settings', title: 'Add to the price without showing it (and a lowest price)', keys: 'hidden add price adjust minimum cheaper algorithm markup',
-    steps: ['Settings > Prices and rules > "Price adjustment".', '"Added to every calculated print price" adds that many dollars to each calculated print. Customers just see a higher price: there is no line for it, and filament grams and print time stay the real numbers.', '"Lowest price for one calculated print" stops anything from coming out cheaper than that.', 'Quotes already sent keep the prices they were sent with. Designs with a set price and prices you type on an order are not changed by this.'], go: ['settings', 'prices'] },
+  { id: 'hidden-price', area: 'Settings', title: 'Flat fee and lowest price', keys: 'flat fee base fee add price adjust minimum cheaper algorithm markup',
+    steps: ['Settings > Prices and rules > "Prices": "Flat fee added to every print" is added to every calculated print, so raising it lifts every price by that much. Filament grams and print time stay the real numbers.', '"Flat fee and lowest price" > "Lowest price for one calculated print" stops anything from coming out cheaper than that (0 = no minimum).', 'Quotes already sent keep the prices they were sent with. Designs with a set price and prices you type on an order are not changed by this.'], go: ['settings', 'prices'] },
   { id: 'wizard', area: 'Designs', title: 'Add a design step by step (wizard)', keys: 'wizard new design add create step by step guide',
     steps: ['Designs > Add a design (wizard). Short steps that adapt to your answers: name (and whether it is a pre-order), photos, price and time, parts, color ideas, accessories, versions, color editions, pre-order settings (only for pre-orders), finish.', 'Skip anything: grams, print time and price can wait. Tap a step number to jump back.', 'On the last step, tick "Show it on the site now" or leave it hidden, then tap "Create the design".'], go: ['newdesign', ''] },
   { id: 'setups', area: 'Designs', title: 'Set-ups: reuse a design for future items', keys: 'set-up setup template reuse copy design accessories save new item',

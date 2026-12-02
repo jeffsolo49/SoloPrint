@@ -996,13 +996,12 @@ const RULE_DEFAULTS = {
   logoPrice: 1,            // $ per print to add the customer's company logo (the "Add my logo" box)
   freeColors: 2,           // colors included in a print's price
   colorFee: 2,             // $ per print with more colors than that (more color changes = more work; 0 = no charge)
-  hiddenAdd: 0,            // $ added to every calculated print price. Customers never see it as a line; grams and time are untouched
   minPrice: 0,             // lowest price for one calculated print (0 = no minimum)
   lowStockGrams: 200,      // warn when a color is down to this many grams (each color can override)
   venmo: 'Jeffrey-Sol-3'   // Venmo username for the Pay button and email link
 };
 const LEGACY_RATES = { baseFee: 2, minuteRate: 0.024, gramRate: 0.024, specialGramRate: 0.034 };
-const RATE_KEYS = ['baseFee', 'minuteRate', 'gramRate', 'specialGramRate', 'logoPrice', 'freeColors', 'colorFee', 'hiddenAdd', 'minPrice'];
+const RATE_KEYS = ['baseFee', 'minuteRate', 'gramRate', 'specialGramRate', 'logoPrice', 'freeColors', 'colorFee', 'minPrice'];
 const DEFAULT_MATERIAL_NOTE = 'All prints are PLA unless noted or requested.';
 // Terms a customer agrees to before approving a quote that includes a custom design (editable in Site
 // Settings -> Wording; each quote keeps the exact text it was sent with).
@@ -1058,8 +1057,8 @@ function orderRules(order, settings) {
   const rules = shopRules(settings);
   const saved = cleanQuoteRates(order && order.rates);
   let out = rules;
-  if (Object.keys(saved).length) out = Object.assign(rules, { colorRates: {}, colorFee: 0, hiddenAdd: 0, minPrice: 0 }, saved);
-  else if (order && order.phase && !beforeQuote(order.phase)) out = Object.assign(rules, LEGACY_RATES, { colorRates: {}, colorFee: 0, hiddenAdd: 0, minPrice: 0 });
+  if (Object.keys(saved).length) out = Object.assign(rules, { colorRates: {}, colorFee: 0, minPrice: 0 }, saved);
+  else if (order && order.phase && !beforeQuote(order.phase)) out = Object.assign(rules, LEGACY_RATES, { colorRates: {}, colorFee: 0, minPrice: 0 });
   return out;
 }
 // The rates a quote saves (and keeps), including any per-color rates.
@@ -1168,8 +1167,8 @@ function printPrice(minutes, grams, colors, rules) {
   const fixed = colors && typeof colors === 'object' ? fixedPrice(colors) : null;
   if (fixed !== null) return saleAdjust(fixed + addOnCharge(colors, rules), colors);
   const material = colors && typeof colors === 'object' ? colorsMaterial(colors, grams, rules) : Number(grams) * filamentRate(colors, rules);
-  // The owner's hidden adjustment: added to the calculated price only. Material, grams and time shown or tracked are the real ones.
-  const calc = rules.baseFee + Number(minutes) * rules.minuteRate + material + addOnCharge(colors, rules) + (Number(rules.hiddenAdd) || 0);
+  // The flat fee (baseFee) is in the calculation above; minPrice is a floor on the calculated price.
+  const calc = rules.baseFee + Number(minutes) * rules.minuteRate + material + addOnCharge(colors, rules);
   return saleAdjust(Math.max(calc, Number(rules.minPrice) || 0), colors);
 }
 // What the order pays for special order rolls: the owner's amount once set, else the usual roll price
