@@ -2387,6 +2387,7 @@ const OWNER_WIKI = [
     steps: ['Every customer page ends with a footer: "Where\'s my order?", Shipping and timing, If something goes wrong, Privacy, and your contact details.', 'Settings > About, links & reviews > "Footer: contact and policy pages": type a contact email (optional) and read each policy page. I wrote starting text from how your shop works: change anything that is not how you want it. Untick "Show this page in the footer" to hide one. "Use the starting text again" puts mine back. Tap Save settings.', 'Size: edit a design, find "Size and material". Type Height, Width and Depth of the fully built design and pick inches or centimeters. Pick one of the design\'s photos to show them on (the labels are drawn on it), or "No photo (text only)".', 'Material: leave blank for PLA, or type another material for that design. Customers see "Material: PLA" on every design page.'], go: ['settings', 'about'] },
   { id: 'sales', area: 'Designs', title: 'Sales and discounts (shiny SALE sticker)', keys: 'sale discount sticker coupon percent off holiday price lower',
     steps: ['Designs > the "Sales and discounts" fold.', 'Type a name, pick Percent off or Dollars off each print, type the amount, optionally set start and end dates, and tick the designs (tick none for every design). Tap "Add sale".', 'While it runs, those designs show a big shiny SALE sticker on the gallery and the design page, and the price customers see and are quoted is lower. A price you typed yourself on an order is never changed.', '"Turn off" pauses a sale; "Remove" deletes it. Switch the whole thing off in Settings > Show / hide.'], go: ['gallery'] },
+  { id: 'quick-find', area: 'Help', title: 'Find a page or setting (search bar)', keys: 'search find where lookup quick', steps: ['Under the top menu, tap "Find a page or setting" and type a word like deposit, stock or sale.', 'Tap a result to go straight to that page. Results marked (opens Help) show the step-by-step entry instead.'], go: ['help'] },
   { id: 'hidden-price', area: 'Settings', title: 'Flat fee and lowest price', keys: 'flat fee base fee add price adjust minimum cheaper algorithm markup',
     steps: ['Settings > Prices and rules > "Prices": "Flat fee added to every print" is added to every calculated print, so raising it lifts every price by that much. Filament grams and print time stay the real numbers.', '"Flat fee and lowest price" > "Lowest price for one calculated print" stops anything from coming out cheaper than that (0 = no minimum).', 'Quotes already sent keep the prices they were sent with. Designs with a set price and prices you type on an order are not changed by this.'], go: ['settings', 'prices'] },
   { id: 'wizard', area: 'Designs', title: 'Add a design step by step (wizard)', keys: 'wizard new design add create step by step guide',
@@ -2464,6 +2465,41 @@ function wikiGo(tab, sub) {
   if (sub) state.settingsTab = sub;
   setOwnerTab(tab);
   window.scrollTo(0, 0);
+}
+// Owner quick find: a search box under the menu that lists the pages matching what you type, each a button that goes there.
+function quickFindList(q) {
+  const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const score = e => {
+    const title = `${e.title} ${e.area}`.toLowerCase(), keys = String(e.keys || '').toLowerCase();
+    return words.reduce((s, w) => s + (title.includes(w) ? 3 : keys.includes(w) ? 2 : 1), 0);
+  };
+  return wikiEntries().filter(e => wikiMatches(e, q)).sort((a, b) => score(b) - score(a)).slice(0, 7);
+}
+function renderQuickResults(q) {
+  if (!String(q || '').trim()) return '';
+  const list = quickFindList(q);
+  if (!list.length) return `<p class="field-help">Nothing found for "${esc(q)}". Try other words, like "deposit", "stock" or "price".</p>`;
+  return `<ul class="quick-results">${list.map(e => `<li><button type="button" class="quick-hit" onclick="quickGo('${esc(e.id)}')"><strong>${esc(e.title)}</strong><span>${esc(e.area)}${e.go ? '' : ' (opens Help)'}</span></button></li>`).join('')}</ul>`;
+}
+function quickFind(v) {
+  state.quickQuery = v;
+  const box = document.getElementById('quick-results');
+  if (box) box.innerHTML = renderQuickResults(v);
+}
+function quickGo(id) {
+  const e = wikiEntries().find(x => x.id === id);
+  state.quickQuery = '';
+  if (!e) { render(); return; }
+  if (e.go) { wikiGo(e.go[0], e.go[1] || ''); return; }
+  state.wikiOpen = e.id; state.wikiQuery = '';
+  setOwnerTab('help');
+}
+function renderQuickFind() {
+  const q = state.quickQuery || '';
+  return `<div class="quick-find" role="search"><label for="quick-find" class="sr-only">Find a page or setting</label>
+    <input type="search" id="quick-find" placeholder="Find a page or setting (try: deposit, stock, sale)" autocomplete="off" value="${esc(q)}" oninput="quickFind(this.value)" />
+    <div id="quick-results" role="region" aria-live="polite">${renderQuickResults(q)}</div></div>`;
 }
 function renderWikiResults() {
   const q = state.wikiQuery || '';

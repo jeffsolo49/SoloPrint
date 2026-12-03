@@ -1840,3 +1840,12 @@ html.jump-on .main:not(.owner-main) { scroll-margin-top: 76px; }
 @media (prefers-reduced-motion: reduce) { .sale-sticker { animation: none; } }
 @media (max-width: 700px) { .gallery-card .sale-sticker { top: 2px; left: 2px; min-width: 0; padding: 3px 6px; } .gallery-card .sale-sticker b { font-size: 11px; } .gallery-card .sale-sticker span { font-size: 10px; } }
 .sale-designs { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin-top: 8px; max-height: 220px; overflow: auto; }
+
+/* Owner quick find */
+.quick-find { max-width: 720px; margin: 8px auto 0; padding: 0 12px; }
+.quick-find input { width: 100%; box-sizing: border-box; min-height: 44px; }
+.quick-results { list-style: none; margin: 6px 0 0; padding: 0; border: 1px solid var(--border, #ccc); border-radius: 8px; background: var(--card, #fff); overflow: hidden; }
+.quick-results li + li { border-top: 1px solid var(--border, #ddd); }
+.quick-hit { display: flex; width: 100%; justify-content: space-between; gap: 12px; align-items: center; text-align: left; min-height: 44px; padding: 8px 12px; background: none; border: 0; cursor: pointer; font: inherit; color: inherit; }
+.quick-hit span { font-size: 13px; opacity: .85; }
+.quick-hit:hover, .quick-hit:focus-visible { background: rgba(0,0,0,.06); }

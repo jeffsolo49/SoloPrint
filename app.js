@@ -1465,6 +1465,7 @@ function renderOwnerNav() {
       <button class="nav-tab ${state.ownerTab==='settings'?'active':''}" onclick="setOwnerTab('settings')">Settings${lowStockColors().length ? `<span class="nav-badge">${lowStockColors().length}</span>` : ''}</button>
       <button class="nav-tab ${ownerSection() === 'help' ? 'active' : ''}" onclick="setOwnerTab('help')">Help${previewActive() ? '<span class="nav-badge" aria-label="preview is on">on</span>' : ''}</button>
     </nav>
+    ${renderQuickFind()}
   `;
 }
 

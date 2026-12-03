@@ -3049,6 +3049,16 @@ const STATES = {
     assert(!page.errors.length, page.errors.join('; '));
     await page.close();
   });
+  await check('owner quick find lists matching pages and goes there', async () => {
+    const db = fixtures();
+    const page = await open(db);
+    await page.evaluate(asOwner('dashboard'));
+    await page.waitForSelector('#quick-find');
+    await page.fill('#quick-find', 'flat fee');
+    await page.waitForSelector('#quick-results .quick-hit');
+    await page.click('#quick-results .quick-hit');
+    await page.waitForFunction(() => state.ownerTab === 'settings' && state.settingsTab === 'prices');
+  });
   await check('flat fee and minimum change prices without touching grams or time; sales add a sticker and a discount', async () => {
     const db = fixtures();
     const page = await open(db);

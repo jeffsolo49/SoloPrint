@@ -132,6 +132,10 @@ Owner menu "Help" (`help` tab, `renderWikiPage` in features.js): step-by-step en
 a search box matching every typed word against title, area, keywords and steps (`wikiMatches`, results redrawn in place so typing keeps focus), and the owner's own notes (owner_private key `wiki`, { entries: [{ id, title, text }] }, shown as "My notes").
 **When you add or change an owner feature, add or update its entry in `OWNER_WIKI`** (exact button names).
 
+## Owner quick find
+
+A search box under the owner menu (`renderQuickFind` in features.js, shown by `renderOwnerNav`): typing lists up to 7 matching `OWNER_WIKI` entries (`quickFindList`, ranked by title, then keywords), redrawn in place (`quickFind`); tapping one goes there with `wikiGo` (`quickGo`; entries without `go` open Help on that entry). It searches the wiki, so every owner feature needs its `OWNER_WIKI` entry with good `keys` and a `go`.
+
 ## Section buttons (owner)
 
 Every owner page with 2+ sections gets a button per section on the right that stays in view (`buildJumpNav` at the end of features.js, `#jump-nav` outside `#app-root`;
