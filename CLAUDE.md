@@ -158,6 +158,10 @@ Owner side bar: the page's main Save button is repeated there (`pageSaveButton`,
 Owner form (Parts): "Grouped with other parts" (`part-group-list` datalist of names already used, `partGroupSummary` lists the groups); color ideas honor groups too (`setCmComboColor` sets the whole group, `cmPartColors` gives a group the color of its first part).
 The nudge: `joinHint` on the request form (their `state.batches` history: `singleUnits`, `hasPackFor`) and `joinSuggestion(b)` for the owner (all orders with the same email; chip "Joining pack?"). Details emails list "Version: ...". The extra colors charge still applies by color count.
 
+## Parts that replace each other
+
+A part with `swap` (owner form "Replaces other parts", e.g. "Drawer layout") is forced `optional`; parts sharing a swap name are alternatives and exactly one is `include`d (`swapDefaults` at the top of `applyPartColors` makes the first one the start; `swapPick` on a change). Customers see round buttons instead of tick boxes on the design page (`swapChosen`, `setDesignAddOn`), the request form (`setPartIncluded`) and the owner's edit form (`oePartInclude`); grams, time, price, colors and emails follow the one included, as for any optional part.
+
 ## Accessories (part of ordering the main design)
 
 Gallery data `accessories` ([design ids], `cleanGalleryItem`, `galleryRowOf`; owner ticks them under "Accessories (optional)" in the design form, `renderAccessoriesForm`). A design listed under another's `accessories` (`isAccessory`) is not shown on its own: left out of the gallery grid, home page and the request form's design picker. On the main design's page `renderAccessoryPicker` (inside `renderWorkPrice`) gives a quantity per shown accessory and "I only want accessories" (`designOpts(id).acc / .skipMain`, `setAccessoryQty`, `setAccessoriesOnly`). `requestGalleryItem` adds the main item (unless accessories only; with none picked it asks for one) plus one item per accessory (`accessoryItemFor`, item `accessoryFor` = the main design, qty = quantity). The Joining Kit still works through `packId`.
