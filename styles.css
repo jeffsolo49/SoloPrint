@@ -1844,8 +1844,8 @@ html.jump-on .main:not(.owner-main) { scroll-margin-top: 76px; }
 /* Owner quick find */
 .quick-find { max-width: 720px; margin: 8px auto 0; padding: 0 12px; }
 .quick-find input { width: 100%; box-sizing: border-box; min-height: 44px; }
-.quick-results { list-style: none; margin: 6px 0 0; padding: 0; border: 1px solid var(--border, #ccc); border-radius: 8px; background: var(--card, #fff); overflow: hidden; }
-.quick-results li + li { border-top: 1px solid var(--border, #ddd); }
-.quick-hit { display: flex; width: 100%; justify-content: space-between; gap: 12px; align-items: center; text-align: left; min-height: 44px; padding: 8px 12px; background: none; border: 0; cursor: pointer; font: inherit; color: inherit; }
-.quick-hit span { font-size: 13px; opacity: .85; }
-.quick-hit:hover, .quick-hit:focus-visible { background: rgba(0,0,0,.06); }
+.quick-results { list-style: none; margin: 6px 0 0; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); overflow: hidden; }
+.quick-results li + li { border-top: 1px solid var(--border); }
+.quick-hit { display: flex; width: 100%; justify-content: space-between; gap: 12px; align-items: center; text-align: left; min-height: 44px; padding: 8px 12px; background: none; border: 0; cursor: pointer; font: inherit; color: var(--text); }
+.quick-hit span { font-size: 13px; color: var(--muted); }
+.quick-hit:hover, .quick-hit:focus-visible { background: var(--surface2); }
