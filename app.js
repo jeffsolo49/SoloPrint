@@ -530,6 +530,7 @@ function cleanItem(it) {
     askOrder: it.askOrder === true,
     matchOrder: cleanText(it.matchOrder, 40).trim(),
     colorFeeIncluded: it.colorFeeIncluded === true,
+    designFee: Math.min(1000, Math.max(0, Number(it.designFee) || 0)),
     editionId: /^[A-Za-z0-9_-]{1,40}$/.test(String(it.editionId)) ? it.editionId : '',
     editionName: cleanText(it.editionName, 40).trim(),
     groupMerge: Object.fromEntries(Object.entries(it.groupMerge && typeof it.groupMerge === 'object' ? it.groupMerge : {}).slice(0, 8).map(([k, v]) => [cleanText(k, 40), cleanText(v, 40)])),
@@ -560,7 +561,7 @@ function cleanItem(it) {
 // What a customer typed under each of the three choices, kept when they switch to another choice so
 // switching back brings it back (and it's part of their saved draft).
 const MODE_FIELDS = ['link', 'name', 'notes', 'imageLinks', 'previewImage', 'grams', 'printHours', 'printMinutes',
-  'knownMinutes', 'knownFromLibrary', 'knownPrompted', 'estimateSource', 'estimateNote', 'showTime', 'galleryId', 'setPrice', 'salePct', 'saleOff', 'saleName'];
+  'knownMinutes', 'knownFromLibrary', 'knownPrompted', 'estimateSource', 'estimateNote', 'showTime', 'galleryId', 'setPrice', 'designFee', 'salePct', 'saleOff', 'saleName'];
 // The color choices belong to the choice they were made under: a past design's part colors must not be mixed up
 // with the colors picked for "I have an idea", so they are kept and brought back with it.
 const MODE_COLOR_FIELDS = ['filType', 'color', 'colorId', 'specialColor', 'useLeftover', 'leftoverFrom', 'extraColors', 'designParts', 'mainParts', 'basePrice', 'baseMinutes'];
@@ -1465,6 +1466,7 @@ function renderOwnerNav() {
       <button class="nav-tab ${state.ownerTab==='settings'?'active':''}" onclick="setOwnerTab('settings')">Settings${lowStockColors().length ? `<span class="nav-badge">${lowStockColors().length}</span>` : ''}</button>
       <button class="nav-tab ${ownerSection() === 'help' ? 'active' : ''}" onclick="setOwnerTab('help')">Help${previewActive() ? '<span class="nav-badge" aria-label="preview is on">on</span>' : ''}</button>
     </nav>
+    ${renderQuickFind()}
   `;
 }
 
@@ -2005,7 +2007,7 @@ function galleryItemFields(g) {
     knownFromLibrary: !(g.price > 0) && !!(g.minutes && g.grams), knownPrompted: true, previewImage: g.photos[0] || '',
     estimateSource: `the ${galleryName()} gallery`, setPrice: g.price > 0 ? g.price : null,
     designParts: featureOn('designParts') ? (g.parts || []).map(p => ({ ...p, colorId: p.defaultColor || '', include: !p.optional })) : [], extraColors: [], mainParts: '',
-    basePrice: g.price > 0 ? g.price : null, baseMinutes: g.minutes || null, preorder: !!g.preorder, colorFeeIncluded: !!g.colorFeeIncluded,
+    basePrice: g.price > 0 ? g.price : null, baseMinutes: g.minutes || null, preorder: !!g.preorder, colorFeeIncluded: !!g.colorFeeIncluded, designFee: g.flatFee > 0 ? g.flatFee : 0,
     ...saleFieldsFor(g)
   };
 }
@@ -2899,7 +2901,7 @@ function renderOrderFolds(b, st) {
 
 function renderOwnerItem(batchId, it, i) {
   const rules = rulesFor(state.batches.find(b => b.id === batchId) || {});
-  const priced = { ...it, setPrice: ownerSetPrice(it) };   // the design's set price, from the gallery
+  const priced = { ...it, setPrice: ownerSetPrice(it), designFee: ownerDesignFee(it) };   // the design's set price and flat fee, from the gallery
   const pp  = itemPriced(priced) ? calcPerPrint(it.minutes, it.grams, priced, rules) : null;
   const tot = pp !== null ? pp * it.qty : null;
   const known = getKnownEstimate(it);
@@ -3733,6 +3735,7 @@ function cleanGalleryItem(row) {
     editions: cleanEditions(data.editions),
     contrast: cleanContrast(data.contrast),
     colorFeeIncluded: data.colorFeeIncluded === true,
+    flatFee: Math.min(1000, Math.max(0, Math.round((Number(data.flatFee) || 0) * 100) / 100)),   // this design's own flat fee, added to the shop-wide one
     packId: /^[A-Za-z0-9_-]{1,64}$/.test(String(data.packId)) ? data.packId : '',   // the joining pack's design
     accessories: [...new Set((Array.isArray(data.accessories) ? data.accessories : []).map(String).filter(x => /^[A-Za-z0-9_-]{1,64}$/.test(x)))].slice(0, 30),   // designs ordered as part of this one, not listed on their own
     preorderReady: cleanText(data.preorderReady, 80)   // when it should be ready, in the owner's words
@@ -4221,7 +4224,7 @@ function editGalleryItem(id) {
     grams: g.grams ? String(g.grams) : '', price: g.price ? String(g.price) : '', published: g.published,
     videos: g.videos.map(id => `https://youtu.be/${id}`).join('\n'),
     parts: g.parts.map(p => ({ ...p, grams: p.grams ? String(p.grams) : '' })),
-    colorMap: g.colorMap ? JSON.parse(JSON.stringify(g.colorMap)) : null, preorder: g.preorder, preorderReady: g.preorderReady, versions: g.versions.map(v => ({ ...v, parts: v.parts ? v.parts.map(p => ({ ...p, grams: p.grams ? String(p.grams) : '', allowed: (p.allowed || []).slice() })) : null, accessories: Array.isArray(v.accessories) ? v.accessories.slice() : null, colorMap: v.colorMap ? JSON.parse(JSON.stringify(v.colorMap)) : null })), packId: g.packId, accessories: (g.accessories || []).slice(), editions: g.editions.map(e => ({ ...e, merge: { ...e.merge } })), contrast: g.contrast, colorFeeIncluded: g.colorFeeIncluded
+    colorMap: g.colorMap ? JSON.parse(JSON.stringify(g.colorMap)) : null, flatFee: g.flatFee > 0 ? String(g.flatFee) : '', preorder: g.preorder, preorderReady: g.preorderReady, versions: g.versions.map(v => ({ ...v, parts: v.parts ? v.parts.map(p => ({ ...p, grams: p.grams ? String(p.grams) : '', allowed: (p.allowed || []).slice() })) : null, accessories: Array.isArray(v.accessories) ? v.accessories.slice() : null, colorMap: v.colorMap ? JSON.parse(JSON.stringify(v.colorMap)) : null })), packId: g.packId, accessories: (g.accessories || []).slice(), editions: g.editions.map(e => ({ ...e, merge: { ...e.merge } })), contrast: g.contrast, colorFeeIncluded: g.colorFeeIncluded
   };
   render();
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -4230,7 +4233,7 @@ function editGalleryItem(id) {
 // The saved shape of a design (a gallery_items row).
 function galleryRowOf(g) {
   return { id: g.id, published: g.published, sort_order: g.sortOrder || 0, created_at: g.createdAt || new Date().toISOString(),
-    data: { title: g.title, description: g.description, photos: g.ownPhotos || g.photos || [], realPhotos: g.realPhotos || [], dims: g.dims || null, material: g.material || '', sizePhoto: g.sizePhoto || '', filType: g.filType, colorId: g.colorId || '', minutes: g.minutes, grams: g.grams, price: g.price || null, videos: g.videos || [], parts: g.parts || [], colorMap: g.colorMap || null, preorder: !!g.preorder, preorderReady: g.preorderReady || '', versions: g.versions || [], packId: g.packId || '', accessories: g.accessories || [], editions: g.editions || [], contrast: g.contrast || [], colorFeeIncluded: !!g.colorFeeIncluded } };
+    data: { title: g.title, description: g.description, photos: g.ownPhotos || g.photos || [], realPhotos: g.realPhotos || [], dims: g.dims || null, material: g.material || '', sizePhoto: g.sizePhoto || '', filType: g.filType, colorId: g.colorId || '', minutes: g.minutes, grams: g.grams, price: g.price || null, videos: g.videos || [], parts: g.parts || [], colorMap: g.colorMap || null, preorder: !!g.preorder, preorderReady: g.preorderReady || '', versions: g.versions || [], packId: g.packId || '', accessories: g.accessories || [], editions: g.editions || [], contrast: g.contrast || [], colorFeeIncluded: !!g.colorFeeIncluded, flatFee: g.flatFee || 0 } };
 }
 async function writeGalleryItem(g) {
   if (previewActive()) {
@@ -4262,7 +4265,7 @@ async function saveGalleryItem() {
     id: f.id,
     published: f.published,
     sort_order: existing ? existing.sortOrder : 0,
-    data: { title: f.title.trim(), description: f.description.trim(), photos: parseImageLinks(photoLines.filter(l => !isYoutubeLink(l)).join('\n')), realPhotos: parseImageLinks(f.realPhotos || '').slice(0, 5), dims: { h: f.dimH, w: f.dimW, d: f.dimD, unit: f.dimUnit }, material: f.material || '', sizePhoto: f.sizePhoto || '', videos, parts: f.parts || [], colorMap: f.colorMap || null, filType: f.filType, colorId: f.colorId || '', preorder: !!f.preorder, preorderReady: String(f.preorderReady || '').trim(), versions: f.versions || [], packId: f.packId || '', accessories: f.accessories || [], editions: (f.editions || []).map(e => ({ ...e, merge: e.mergeText !== undefined ? parseMerge(e.mergeText) : e.merge })), contrast: f.contrastText !== undefined ? f.contrastText.split(';').map(s => s.split('/').map(x => x.trim())) : f.contrast || [], colorFeeIncluded: !!f.colorFeeIncluded,
+    data: { title: f.title.trim(), description: f.description.trim(), photos: parseImageLinks(photoLines.filter(l => !isYoutubeLink(l)).join('\n')), realPhotos: parseImageLinks(f.realPhotos || '').slice(0, 5), dims: { h: f.dimH, w: f.dimW, d: f.dimD, unit: f.dimUnit }, material: f.material || '', sizePhoto: f.sizePhoto || '', videos, parts: f.parts || [], colorMap: f.colorMap || null, filType: f.filType, colorId: f.colorId || '', preorder: !!f.preorder, preorderReady: String(f.preorderReady || '').trim(), versions: f.versions || [], packId: f.packId || '', accessories: f.accessories || [], editions: (f.editions || []).map(e => ({ ...e, merge: e.mergeText !== undefined ? parseMerge(e.mergeText) : e.merge })), contrast: f.contrastText !== undefined ? f.contrastText.split(';').map(s => s.split('/').map(x => x.trim())) : f.contrast || [], colorFeeIncluded: !!f.colorFeeIncluded, flatFee: Math.max(0, Number(f.flatFee) || 0),
       minutes: totalPrintMinutes(f.hours, f.minutes), price: parseFloat(f.price) || null,
       // No total grams typed: the parts' grams add up to it.
       grams: parseFloat(f.grams) || (f.parts || []).filter(p => !p.optional).reduce((s, p) => s + (Number(p.grams) || 0), 0) || null }
@@ -5200,6 +5203,7 @@ function previewOwnerItem(batchId, i) {
   if (!mins || !grams) { pEl.style.display = 'none'; return; }
   const rules = rulesFor(batch);
   readOwnerColorGrams(batchId, i, it);
+  it.designFee = ownerDesignFee(it);
   const set = fixedPrice({ ...it, setPrice: ownerSetPrice(it) });
   const fixed = set === null ? null : set + addOnCharge(it, rules);
   if (fixed !== null) {
@@ -5646,6 +5650,11 @@ function readOwnerColorGrams(batchId, i, it) {
 
 // A design's set price from the gallery, plus the prices of the optional add-on parts the customer chose
 // (prices always come from the gallery, never from the customer's request).
+// A design's own flat fee, from the gallery (never from the customer's request).
+function ownerDesignFee(it) {
+  const g = it.galleryId && state.gallery.find(x => x.id === it.galleryId);
+  return g && g.flatFee > 0 ? g.flatFee : 0;
+}
 function ownerSetPrice(it) {
   const g = it.galleryId && state.gallery.find(x => x.id === it.galleryId);
   if (!g || !(g.price > 0)) return null;
@@ -5663,6 +5672,7 @@ async function approveBatch(batchId) {
     const grams = parseFloat((document.getElementById(`ograms-${batchId}-${i}`) || {value:''}).value);
     // A past-work design's set price comes from the gallery, never from what the customer's browser sent.
     it.setPrice = ownerSetPrice(it);
+    it.designFee = ownerDesignFee(it);
     if ((!mins || !grams) && fixedPrice(it) === null) allValid = false;
     readOwnerColorGrams(batchId, i, it);
     it.minutes = mins  || null;

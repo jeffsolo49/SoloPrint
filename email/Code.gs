@@ -1168,7 +1168,9 @@ function printPrice(minutes, grams, colors, rules) {
   if (fixed !== null) return saleAdjust(fixed + addOnCharge(colors, rules), colors);
   const material = colors && typeof colors === 'object' ? colorsMaterial(colors, grams, rules) : Number(grams) * filamentRate(colors, rules);
   // The flat fee (baseFee) is in the calculation above; minPrice is a floor on the calculated price.
-  const calc = rules.baseFee + Number(minutes) * rules.minuteRate + material + addOnCharge(colors, rules);
+  // designFee: the owner's extra flat fee for one design, on top of the shop-wide flat fee (baseFee).
+  const designFee = colors && typeof colors === 'object' ? Math.max(0, Number(colors.designFee) || 0) : 0;
+  const calc = rules.baseFee + designFee + Number(minutes) * rules.minuteRate + material + addOnCharge(colors, rules);
   return saleAdjust(Math.max(calc, Number(rules.minPrice) || 0), colors);
 }
 // What the order pays for special order rolls: the owner's amount once set, else the usual roll price

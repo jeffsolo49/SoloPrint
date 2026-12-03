@@ -2387,8 +2387,9 @@ const OWNER_WIKI = [
     steps: ['Every customer page ends with a footer: "Where\'s my order?", Shipping and timing, If something goes wrong, Privacy, and your contact details.', 'Settings > About, links & reviews > "Footer: contact and policy pages": type a contact email (optional) and read each policy page. I wrote starting text from how your shop works: change anything that is not how you want it. Untick "Show this page in the footer" to hide one. "Use the starting text again" puts mine back. Tap Save settings.', 'Size: edit a design, find "Size and material". Type Height, Width and Depth of the fully built design and pick inches or centimeters. Pick one of the design\'s photos to show them on (the labels are drawn on it), or "No photo (text only)".', 'Material: leave blank for PLA, or type another material for that design. Customers see "Material: PLA" on every design page.'], go: ['settings', 'about'] },
   { id: 'sales', area: 'Designs', title: 'Sales and discounts (shiny SALE sticker)', keys: 'sale discount sticker coupon percent off holiday price lower',
     steps: ['Designs > the "Sales and discounts" fold.', 'Type a name, pick Percent off or Dollars off each print, type the amount, optionally set start and end dates, and tick the designs (tick none for every design). Tap "Add sale".', 'While it runs, those designs show a big shiny SALE sticker on the gallery and the design page, and the price customers see and are quoted is lower. A price you typed yourself on an order is never changed.', '"Turn off" pauses a sale; "Remove" deletes it. Switch the whole thing off in Settings > Show / hide.'], go: ['gallery'] },
-  { id: 'hidden-price', area: 'Settings', title: 'Flat fee and lowest price', keys: 'flat fee base fee add price adjust minimum cheaper algorithm markup',
-    steps: ['Settings > Prices and rules > "Prices": "Flat fee added to every print" is added to every calculated print, so raising it lifts every price by that much. Filament grams and print time stay the real numbers.', '"Flat fee and lowest price" > "Lowest price for one calculated print" stops anything from coming out cheaper than that (0 = no minimum).', 'Quotes already sent keep the prices they were sent with. Designs with a set price and prices you type on an order are not changed by this.'], go: ['settings', 'prices'] },
+  { id: 'quick-find', area: 'Help', title: 'Find a page or setting (search bar)', keys: 'search find where lookup quick', steps: ['Under the top menu, tap "Find a page or setting" and type a word like deposit, stock or sale.', 'Tap a result to go straight to that page. Results marked (opens Help) show the step-by-step entry instead.'], go: ['help'] },
+  { id: 'hidden-price', area: 'Settings', title: 'Flat fee and lowest price', keys: 'flat fee design flat fee per design base fee add price adjust minimum cheaper algorithm markup',
+    steps: ['Settings > Prices and rules > "Prices": "Flat fee added to every print" is added to every calculated print, so raising it lifts every price by that much. Filament grams and print time stay the real numbers.', '"Flat fee and lowest price" > "Lowest price for one calculated print" stops anything from coming out cheaper than that (0 = no minimum).', 'To add a flat fee to one design only, open the design on Designs and fill in "Flat fee for this design only" (near the bottom of the form). It is added to the shop-wide flat fee, so $2 in Settings plus $1 on the design is $3. Customers only see the price, never the breakdown.', 'Quotes already sent keep the prices they were sent with. Designs with a set price and prices you type on an order are not changed by this.'], go: ['settings', 'prices'] },
   { id: 'wizard', area: 'Designs', title: 'Add a design step by step (wizard)', keys: 'wizard new design add create step by step guide',
     steps: ['Designs > Add a design (wizard). Short steps that adapt to your answers: name (and whether it is a pre-order), photos, price and time, parts, color ideas, accessories, versions, color editions, pre-order settings (only for pre-orders), finish.', 'Skip anything: grams, print time and price can wait. Tap a step number to jump back.', 'On the last step, tick "Show it on the site now" or leave it hidden, then tap "Create the design".'], go: ['newdesign', ''] },
   { id: 'setups', area: 'Designs', title: 'Set-ups: reuse a design for future items', keys: 'set-up setup template reuse copy design accessories save new item',
@@ -2464,6 +2465,41 @@ function wikiGo(tab, sub) {
   if (sub) state.settingsTab = sub;
   setOwnerTab(tab);
   window.scrollTo(0, 0);
+}
+// Owner quick find: a search box under the menu that lists the pages matching what you type, each a button that goes there.
+function quickFindList(q) {
+  const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const score = e => {
+    const title = `${e.title} ${e.area}`.toLowerCase(), keys = String(e.keys || '').toLowerCase();
+    return words.reduce((s, w) => s + (title.includes(w) ? 3 : keys.includes(w) ? 2 : 1), 0);
+  };
+  return wikiEntries().filter(e => wikiMatches(e, q)).sort((a, b) => score(b) - score(a)).slice(0, 7);
+}
+function renderQuickResults(q) {
+  if (!String(q || '').trim()) return '';
+  const list = quickFindList(q);
+  if (!list.length) return `<p class="field-help">Nothing found for "${esc(q)}". Try other words, like "deposit", "stock" or "price".</p>`;
+  return `<ul class="quick-results">${list.map(e => `<li><button type="button" class="quick-hit" onclick="quickGo('${esc(e.id)}')"><strong>${esc(e.title)}</strong><span>${esc(e.area)}${e.go ? '' : ' (opens Help)'}</span></button></li>`).join('')}</ul>`;
+}
+function quickFind(v) {
+  state.quickQuery = v;
+  const box = document.getElementById('quick-results');
+  if (box) box.innerHTML = renderQuickResults(v);
+}
+function quickGo(id) {
+  const e = wikiEntries().find(x => x.id === id);
+  state.quickQuery = '';
+  if (!e) { render(); return; }
+  if (e.go) { wikiGo(e.go[0], e.go[1] || ''); return; }
+  state.wikiOpen = e.id; state.wikiQuery = '';
+  setOwnerTab('help');
+}
+function renderQuickFind() {
+  const q = state.quickQuery || '';
+  return `<div class="quick-find" role="search"><label for="quick-find" class="sr-only">Find a page or setting</label>
+    <input type="search" id="quick-find" placeholder="Find a page or setting (try: deposit, stock, sale)" autocomplete="off" value="${esc(q)}" oninput="quickFind(this.value)" />
+    <div id="quick-results" role="region" aria-live="polite">${renderQuickResults(q)}</div></div>`;
 }
 function renderWikiResults() {
   const q = state.wikiQuery || '';
@@ -2815,7 +2851,7 @@ async function saveOwnerEdit() {
   d.extraCharges = (d.extraCharges || []).filter(c => Number(c.amount) > 0)
     .map(c => ({ label: String(c.label || '').trim() || 'Special costs', amount: Math.round(Number(c.amount) * 100) / 100 }));
   if (d.items.some(it => it.galleryId) && !state.galleryLoaded) await loadGallery();
-  d.items.forEach(it => { it.setPrice = ownerSetPrice(it); });
+  d.items.forEach(it => { it.setPrice = ownerSetPrice(it); it.designFee = ownerDesignFee(it); });
   d.ownerEditedAt = new Date().toISOString();
   const btn = document.getElementById('owner-edit-save');
   if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
@@ -3580,6 +3616,11 @@ function renderColorLines(item, grams, rules) {
 // A past-work design as a customer would first request it: its own color (else White), each part in its
 // starting color, add-ons left off. Used for the price shown on the gallery and in the owner's design form.
 // `colors` ({ partId: colorKey }, optional): the colors a customer picked under Color ideas.
+// Owner-only hint under the design's flat fee box: the shop-wide fee plus this design's, added together.
+function flatFeeSum(v) {
+  const shop = Number(currentRules().baseFee) || 0, own = Math.max(0, Number(v) || 0);
+  return `Only you see this. The shop-wide flat fee (Settings > Prices) is $${shop.toFixed(2)}, so this design gets $${(shop + own).toFixed(2)} in all. Customers just see the price. It does not apply to designs with a set price.`;
+}
 function designEstimateItem(g, colors, opts) {
   const item = { ...blankItem(), ...galleryItemFields(g), mode: 'gallery' };
   if (colors) item.designParts.forEach(p => { if (colors[p.id]) p.colorId = colors[p.id]; });
@@ -3632,6 +3673,7 @@ function setDesignLogo(id, on) {
 function renderOeEstimate(it) {
   const d = oeDraft();
   const rules = rulesFor(d || {});
+  it.designFee = ownerDesignFee(it);
   const set = fixedPrice({ ...it, setPrice: ownerSetPrice(it) });
   const fixed = set === null ? null : set + addOnCharge(it, rules);
   const qty = Math.max(1, parseInt(it.qty, 10) || 1);
@@ -6702,6 +6744,9 @@ function renderEditionsForm(f) {
     ${f.editions.length < 5 ? `<button type="button" class="btn-sm" id="add-edition" onclick="state.galleryForm.editions.push({ id: 'e' + Date.now().toString(36), name: '', desc: '', mergeText: '', files: '' }); render();">+ Add an edition</button>` : ''}
     <div class="field" style="max-width:420px;margin-top:8px;"><label for="gallery-contrast">Groups that must not share a color (optional)</label>
       <input type="text" id="gallery-contrast" maxlength="120" value="${esc(f.contrastText ?? (f.contrast || []).map(p => p.join(' / ')).join('; '))}" placeholder="Accent colour / Drawer colour" oninput="state.galleryForm.contrastText = this.value" /></div>
+    <div class="field" style="max-width:420px;margin-top:8px;"><label for="gallery-flatfee">Flat fee for this design only ($, optional)</label>
+      <input type="number" id="gallery-flatfee" min="0" step="0.5" value="${esc(f.flatFee ?? '')}" placeholder="0" oninput="state.galleryForm.flatFee = this.value; const n = document.getElementById('flatfee-total'); if (n) n.textContent = flatFeeSum(this.value)" />
+      <span class="hint" id="flatfee-total">${flatFeeSum(f.flatFee)}</span></div>
     <label class="special-order-check"><input type="checkbox" ${f.colorFeeIncluded ? 'checked' : ''} onchange="state.galleryForm.colorFeeIncluded = this.checked" /> The price already includes extra colors (no more-than-2-colors charge)</label>
   </fieldset>`;
 }
