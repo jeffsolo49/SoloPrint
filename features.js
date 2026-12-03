@@ -2387,6 +2387,7 @@ const OWNER_WIKI = [
     steps: ['Every customer page ends with a footer: "Where\'s my order?", Shipping and timing, If something goes wrong, Privacy, and your contact details.', 'Settings > About, links & reviews > "Footer: contact and policy pages": type a contact email (optional) and read each policy page. I wrote starting text from how your shop works: change anything that is not how you want it. Untick "Show this page in the footer" to hide one. "Use the starting text again" puts mine back. Tap Save settings.', 'Size: edit a design, find "Size and material". Type Height, Width and Depth of the fully built design and pick inches or centimeters. Pick one of the design\'s photos to show them on (the labels are drawn on it), or "No photo (text only)".', 'Material: leave blank for PLA, or type another material for that design. Customers see "Material: PLA" on every design page.'], go: ['settings', 'about'] },
   { id: 'sales', area: 'Designs', title: 'Sales and discounts (shiny SALE sticker)', keys: 'sale discount sticker coupon percent off holiday price lower',
     steps: ['Designs > the "Sales and discounts" fold.', 'Type a name, pick Percent off or Dollars off each print, type the amount, optionally set start and end dates, and tick the designs (tick none for every design). Tap "Add sale".', 'While it runs, those designs show a big shiny SALE sticker on the gallery and the design page, and the price customers see and are quoted is lower. A price you typed yourself on an order is never changed.', '"Turn off" pauses a sale; "Remove" deletes it. Switch the whole thing off in Settings > Show / hide.'], go: ['gallery'] },
+  { id: 'swap-parts', area: 'Designs', title: 'Parts that replace each other (pick one)', keys: 'replacement swap choose one drawer layout configuration alternative option parts', steps: ['Designs > open the design > Parts.', 'On each alternative part, fill in "Replaces other parts" with the same name, for example "Drawer layout" on both "Two drawers" and "One wide drawer".', 'Customers then pick exactly one of them (round buttons) and the one they pick replaces the others in the order, the price and the emails. The first one is picked to start. A price on the part is added on set-price designs.'], go: ['gallery'] },
   { id: 'quick-find', area: 'Help', title: 'Find a page or setting (search bar)', keys: 'search find where lookup quick', steps: ['Under the top menu, tap "Find a page or setting" and type a word like deposit, stock or sale.', 'Tap a result to go straight to that page. Results marked (opens Help) show the step-by-step entry instead.'], go: ['help'] },
   { id: 'hidden-price', area: 'Settings', title: 'Flat fee and lowest price', keys: 'flat fee design flat fee per design base fee add price adjust minimum cheaper algorithm markup',
     steps: ['Settings > Prices and rules > "Prices": "Flat fee added to every print" is added to every calculated print, so raising it lifts every price by that much. Filament grams and print time stay the real numbers.', '"Flat fee and lowest price" > "Lowest price for one calculated print" stops anything from coming out cheaper than that (0 = no minimum).', 'To add a flat fee to one design only, open the design on Designs and fill in "Flat fee for this design only" (near the bottom of the form). It is added to the shop-wide flat fee, so $2 in Settings plus $1 on the design is $3. Customers only see the price, never the breakdown.', 'Quotes already sent keep the prices they were sent with. Designs with a set price and prices you type on an order are not changed by this.'], go: ['settings', 'prices'] },
@@ -2922,9 +2923,10 @@ function cleanDesignParts(list, withChoice) {
       name: cleanText(p && p.name, 80).trim(),
       grams: Number(p && p.grams) > 0 && Number(p.grams) <= 100000 ? Math.round(Number(p.grams) * 10) / 10 : null,
       photo: safeImageUrl(p && p.photo),
-      optional: !!(p && p.optional),   // an add-on the customer can choose; otherwise always included
+      swap: cleanText(p && p.swap, 40).trim(),   // parts sharing a swap name replace each other: the customer picks exactly one
+      optional: !!(p && (p.optional || cleanText(p.swap, 40).trim())),   // an add-on the customer can choose; otherwise always included
       group: cleanText(p && p.group, 40).trim(),   // parts with the same group share one color choice
-      price: p && p.optional && Number(p.price) > 0 && Number(p.price) <= 100000 ? Math.round(Number(p.price) * 100) / 100 : null,
+      price: p && (p.optional || p.swap) && Number(p.price) > 0 && Number(p.price) <= 100000 ? Math.round(Number(p.price) * 100) / 100 : null,
       defaultColor: /^[a-z0-9-]{1,40}$/.test(String(p && p.defaultColor)) ? p.defaultColor : '',   // owner's starting color (id or black/white)
       allowed: [...new Set((Array.isArray(p && p.allowed) ? p.allowed : []).map(String).filter(k => /^[a-z0-9-]{1,40}$/.test(k)))].slice(0, 60),   // only these colors are offered (empty = every color)
       minutes: Number(p && p.minutes) > 0 && Number(p.minutes) <= 100000 ? Math.round(Number(p.minutes)) : null   // this part's print time (owner only; it adds into the total)
@@ -2968,8 +2970,21 @@ function partLead(parts, k, merge) {
 function syncGroupColors(parts, merge) {
   parts.forEach((p, k) => { if (p.group) { const lead = partLead(parts, k, merge); if (lead !== k && parts[lead].colorId) p.colorId = parts[lead].colorId; } });
 }
+// Parts with the same `swap` name replace each other: exactly one of them is included (the first, until another is picked).
+function swapDefaults(parts) {
+  const seen = {};
+  (parts || []).forEach(p => { if (p.swap) (seen[p.swap] = seen[p.swap] || []).push(p); });
+  Object.values(seen).forEach(list => {
+    const on = list.filter(p => p.include);
+    list.forEach(p => { p.include = on.length ? p === on[0] : p === list[0]; });
+  });
+}
+function swapPick(parts, part) {
+  (parts || []).forEach(p => { if (p.swap && p.swap === part.swap) p.include = p === part; });
+}
 function applyPartColors(item, choicesIn) {
   if (!(item.designParts || []).length) return;
+  swapDefaults(item.designParts);
   syncGroupColors(item.designParts, item.groupMerge);
   const n = Math.max(1, Number(item.versionCount) || 1);   // a version with several of the main item (the double version)
   // Add-on parts count only when the customer chose them; a design with a set price adds their prices.
@@ -3041,7 +3056,8 @@ function syncDesignParts(item) {
 function setPartIncluded(i, k, on) {
   const item = state.draftItems[i];
   if (!item || !item.designParts[k]) return;
-  item.designParts[k].include = !!on;
+  const part = item.designParts[k];
+  if (part.swap) swapPick(item.designParts, part); else part.include = !!on;
   applyPartColors(item);
   render();
   queueDraftSave();
@@ -3084,8 +3100,8 @@ function renderPartColors(item, i) {
     ${item.designParts.map((p, k) => { const mg = item.groupMerge, pg = partGroup(p, mg), lead = partLead(item.designParts, k, mg); return p.group && !p.optional && lead !== k ? '' : `<div class="part-color-row ${p.optional && !p.include ? 'part-off' : ''}">
       ${p.photo ? `<img class="part-thumb" src="${esc(p.photo)}" alt="Photo of ${esc(p.name || 'this part')}" referrerpolicy="no-referrer" />` : '<span class="part-thumb part-thumb-blank" aria-hidden="true"></span>'}
       <div class="field">
-        ${p.optional ? `<label class="special-order-check part-add"><input type="checkbox" id="part-add-${i}-${k}" ${p.include ? 'checked' : ''} onchange="setPartIncluded(${i}, ${k}, this.checked)" />
-          Add ${esc(p.name)} <span class="field-help">(optional${p.price && item.basePrice > 0 ? `, +$${p.price.toFixed(2)}` : ''}${p.grams ? `, about ${p.grams} g` : ''})</span></label>` : ''}
+        ${p.optional ? `<label class="special-order-check part-add"><input type="${p.swap ? 'radio' : 'checkbox'}" ${p.swap ? `name="swap-${i}-${esc(p.swap)}"` : ''} id="part-add-${i}-${k}" ${p.include ? 'checked' : ''} onchange="setPartIncluded(${i}, ${k}, this.checked)" />
+          ${p.swap ? `${esc(p.swap)}: ${esc(p.name)}` : `Add ${esc(p.name)}`} <span class="field-help">(${p.swap ? 'choose one' : 'optional'}${p.price && item.basePrice > 0 ? `, +$${p.price.toFixed(2)}` : ''}${p.grams ? `, about ${p.grams} g` : ''})</span></label>` : ''}
         ${p.optional && !p.include ? '' : p.group && lead !== k ? `<div class="field-help">Same color as ${esc(pg)}.</div>` : `<label for="part-color-${i}-${k}">${p.group ? `${esc(pg)} <span class="field-help">(${esc(item.designParts.filter((q, j) => partGroup(q, mg) === pg && (!q.optional || q.include) && partLead(item.designParts, j, mg) === lead).map(q => q.name).join(', '))})</span>` : p.optional ? `Color for ${esc(p.name)}` : esc(p.name)}${p.grams && !p.optional && !p.group ? ` <span class="field-help">(about ${p.grams} g)</span>` : ''}</label>
         <div class="color-pick">${colorDot(p.colorId)}<select id="part-color-${i}-${k}" class="color-select" style="${colorTextStyle(p.colorId)}" onchange="setPartColor(${i}, ${k}, this.value)">
           ${partChoicesFor(item.designParts, p, mg, choices).map(c => `<option value="${esc(c.key)}" style="${colorTextStyle(c.key)}" ${c.key === p.colorId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
@@ -3117,9 +3133,9 @@ function renderDesignParts(g) {
     <div class="design-parts-grid">${gparts.map((p, k) => `<div class="design-part">
       ${p.photo ? `<a class="design-part-photo" href="${esc(p.photo)}" target="_blank" rel="noopener noreferrer" aria-label="Open the ${esc(p.name)} photo full size"><img src="${esc(p.photo)}" alt="${esc(p.name)}" referrerpolicy="no-referrer" loading="lazy" /></a>` : ''}
       <div class="design-part-name">${esc(p.name)}</div>
-      ${p.optional ? `<div class="gallery-meta"><strong>Optional add-on</strong>${p.price && g.price > 0 ? ` · +$${p.price.toFixed(2)}` : ''}</div>` : ''}
+      ${p.optional ? `<div class="gallery-meta"><strong>${p.swap ? `Choose one: ${esc(p.swap)}` : 'Optional add-on'}</strong>${p.price && g.price > 0 ? ` · +$${p.price.toFixed(2)}` : ''}</div>` : ''}
       ${p.grams ? `<div class="gallery-meta">${p.grams} g</div>` : ''}
-      ${p.optional ? `<label class="special-order-check part-add"><input type="checkbox" id="design-add-${k}" ${designOpts(g.id).include[p.id] ? 'checked' : ''} onchange="setDesignAddOn('${esc(g.id)}', '${esc(p.id)}', this.checked, ${k})" /> Add ${esc(p.name)}</label>` : ''}
+      ${p.optional ? `<label class="special-order-check part-add"><input type="${p.swap ? 'radio' : 'checkbox'}" ${p.swap ? `name="design-swap-${esc(p.swap)}"` : ''} id="design-add-${k}" ${(p.swap ? swapChosen(g, p) : designOpts(g.id).include[p.id]) ? 'checked' : ''} onchange="setDesignAddOn('${esc(g.id)}', '${esc(p.id)}', this.checked, ${k})" /> ${p.swap ? `Use ${esc(p.name)}` : `Add ${esc(p.name)}`}</label>` : ''}
     </div>`).join('')}</div>
   </details>`;
 }
@@ -3169,6 +3185,9 @@ function renderDesignPartsForm(f, vi = -1) {
         <div class="field"><label for="${P}part-group-${n}">Grouped with other parts (optional)</label>
           <input type="text" id="${P}part-group-${n}" list="${P}part-group-list" value="${esc(p.group || '')}" maxlength="40" placeholder="e.g. Body" oninput="${L}[${n}].group = this.value" onchange="render()" />
           <div class="field-help">Give parts the same group name to lock them together: customers pick one color for the whole group and can't separate the parts. Pick a name you already used, or type a new one. Leave blank for a part on its own.</div></div>
+        <div class="field"><label for="${P}part-swap-${n}">Replaces other parts (optional)</label>
+          <input type="text" id="${P}part-swap-${n}" value="${esc(p.swap || '')}" maxlength="40" placeholder="e.g. Drawer layout" oninput="${L}[${n}].swap = this.value" />
+          <div class="field-help">Give parts the same name here when customers must pick just one of them, like "Two drawers" and "One wide drawer" under "Drawer layout". Whatever they pick replaces the others in the order. The first one is chosen to start. Leave blank for a normal part.</div></div>
         <div class="field"><label for="${P}part-default-${n}">Starting color</label>
           <select id="${P}part-default-${n}" onchange="${L}[${n}].defaultColor = this.value">
             <option value="">White (default)</option>
@@ -3660,8 +3679,15 @@ function refreshDesignPrice(id, focusId) {
   if (el) { el.innerHTML = renderWorkPrice(g); paintColorPreviews(); }
   if (focusId) document.getElementById(focusId)?.focus();
 }
+// On the design page: is this swap part the one picked (the first one until the customer picks another)?
+function swapChosen(g, p) {
+  const inc = designOpts(g.id).include, same = curParts(g).filter(q => q.swap === p.swap);
+  return same.some(q => inc[q.id]) ? !!inc[p.id] : same[0] === p;
+}
 function setDesignAddOn(id, partId, on, k) {
-  designOpts(id).include[partId] = !!on;
+  const g = state.gallery.find(x => x.id === id), part = g && curParts(g).find(x => x.id === partId);
+  if (part && part.swap) { const inc = designOpts(id).include; curParts(g).forEach(q => { if (q.swap === part.swap) inc[q.id] = q.id === partId; }); }
+  else designOpts(id).include[partId] = !!on;
   refreshDesignPrice(id, `design-add-${k}`);
 }
 function setDesignLogo(id, on) {
@@ -3706,7 +3732,8 @@ function oePartColor(i, k, key) {
 function oePartInclude(i, k, on) {
   const it = oeItem(i);
   if (!it || !it.designParts[k]) return;
-  it.designParts[k].include = !!on;
+  const part = it.designParts[k];
+  if (part.swap) swapPick(it.designParts, part); else part.include = !!on;
   applyPartColors(it, ownerPartChoices());
   render();
 }
@@ -3723,7 +3750,7 @@ function renderOePartColors(it, i) {
     ${it.designParts.map((p, k) => `<div class="part-color-row">
       ${p.photo ? thumbImg(p.photo, '', 'thumb', 'class="part-thumb"') : ''}
       <div class="field">
-        ${p.optional ? `<label class="special-order-check part-add"><input type="checkbox" id="oe-part-add-${i}-${k}" ${p.include ? 'checked' : ''} onchange="oePartInclude(${i}, ${k}, this.checked)" /> Include add-on: ${esc(p.name)}</label>` : ''}
+        ${p.optional ? `<label class="special-order-check part-add"><input type="${p.swap ? 'radio' : 'checkbox'}" ${p.swap ? `name="oe-swap-${i}-${esc(p.swap)}"` : ''} id="oe-part-add-${i}-${k}" ${p.include ? 'checked' : ''} onchange="oePartInclude(${i}, ${k}, this.checked)" /> ${p.swap ? `${esc(p.swap)}: ${esc(p.name)}` : `Include add-on: ${esc(p.name)}`}</label>` : ''}
         ${p.optional && !p.include ? '' : `<label for="oe-part-color-${i}-${k}">${esc(p.name)}${p.grams ? ` (${p.grams} g)` : ''}</label>
         <div class="color-pick">${colorDot(p.colorId)}<select id="oe-part-color-${i}-${k}" class="color-select" style="${colorTextStyle(p.colorId)}" onchange="oePartColor(${i}, ${k}, this.value)">
           ${partChoicesFor(it.designParts, p, it.groupMerge, choices).map(c => `<option value="${esc(c.key)}" style="${colorTextStyle(c.key)}" ${c.key === p.colorId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}

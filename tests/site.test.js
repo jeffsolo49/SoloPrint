@@ -1071,6 +1071,23 @@ const STATES = {
     assert((await page.inputValue('#part-color-0-0')) === 'white' && (await page.inputValue('#part-color-0-1')) === 'red', 'parts should start White and in the owner\'s starting color');
     await page.close();
   });
+  await check('parts that replace each other: the customer picks one and it replaces the other in the order', async () => {
+    const db = fixtures();
+    db.gallery.g1.data.parts = [{ id: 'p1', name: 'Body', grams: 60 }, { id: 'p2', name: 'Two drawers', grams: 20, swap: 'Drawer layout' }, { id: 'p3', name: 'One wide drawer', grams: 35, swap: 'Drawer layout' }];
+    const page = await open(db, { suffix: '?design=dragon-organizer' });
+    await page.waitForSelector('.design-parts');
+    assert(await page.isChecked('#design-add-1') && !(await page.isChecked('#design-add-2')), 'the first choice is picked to start');
+    await page.check('#design-add-2');
+    assert(!(await page.isChecked('#design-add-1')), 'picking one drops the other');
+    await page.click('button:has-text("Request this")');
+    await page.waitForSelector('#part-add-0-2');
+    const it = await page.evaluate(() => state.draftItems[0]);
+    assert(it.grams === 95 && /One wide drawer/.test(it.mainParts) && !/Two drawers/.test(it.mainParts), JSON.stringify(it));
+    await page.check('#part-add-0-1');
+    const it2 = await page.evaluate(() => state.draftItems[0]);
+    assert(it2.grams === 80 && !(await page.isChecked('#part-add-0-2')), 'picking the other on the form swaps them back: ' + JSON.stringify(it2));
+    await page.close();
+  });
   await check('optional add-on parts: customers choose them; they add grams, or their price to a set price', async () => {
     const db = fixtures();
     db.gallery.g1.data.parts = [{ id: 'p1', name: 'Body', grams: 60 }, { id: 'p2', name: 'Stand', grams: 15, optional: true, price: 4, minutes: 30 }];
