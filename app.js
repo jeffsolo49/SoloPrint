@@ -3903,19 +3903,17 @@ function renderWorkDetail(g) {
     </div>
     ${renderWorkPhotos(g)}
     ${accessoryDesigns(g).length ? `<p><button class="btn-sm" type="button" id="to-accessories" onclick="document.getElementById('accessory-picker')?.scrollIntoView({ behavior: 'smooth', block: 'center' })">Accessories available: add them to your order &darr;</button></p>` : ''}
+    ${renderWorkDescription(g)}
+    ${renderDesignSize(g)}
     ${renderColorIdeas(g)}
+    ${renderDesignParts(g)}
     <div class="card">
       ${renderPreorderNote(g)}
-      ${featureOn('logoAddOn') ? `<div class="logo-offer" id="logo-offer">${esc(logoText('logoOffer'))}
-        <label class="special-order-check" style="margin-top:8px;"><input type="checkbox" id="design-logo" ${designOpts(g.id).logo ? 'checked' : ''} onchange="setDesignLogo('${esc(g.id)}', this.checked)" /> ${esc(logoText('logoCheckbox'))}</label></div>` : ''}
       <div id="work-price">${renderWorkPrice(g)}</div>
       ${cmShown(g) ? '' : '<div class="field-help" id="color-next-step">You pick your color on the next step.</div>'}
 
     </div>
-    ${renderDesignSize(g)}
-    ${renderWorkDescription(g)}
     ${renderVideos(g)}
-    ${renderDesignParts(g)}
     ${renderCustomerPhotos(g)}
     ${renderReviews(state.settings.reviews.filter(r => r.designId === g.id), 'Reviews for this design')}
     <div class="buy-bar-spacer" aria-hidden="true"></div>${renderBuyBar(g)}`;
@@ -3924,7 +3922,7 @@ function renderWorkDetail(g) {
 // The design's price and "Request this": in the colors picked under Color ideas when that card shows.
 // Version and edition: just above the color picker when the design has one (inside the Color ideas card), else here.
 function versionEditionPickers(g, opts) {
-  return renderVersionPicker(g, opts.version, vid => `setDesignVersion('${g.id}', '${vid}')`) + renderEditionPicker(g, opts.edition, eid => `setDesignEdition('${g.id}', '${eid}')`);
+  return renderVersionPicker(g, opts.version, vid => `setDesignVersion('${g.id}', '${vid}')`) + renderEditionPicker(g, opts.edition, eid => `setDesignEdition('${g.id}', '${eid}')`) + renderSwapPicker(g);
 }
 function designPicker(g, opts) {
   return (cmShown(g) ? '' : versionEditionPickers(g, opts)) + renderVersionCompare(g) + renderAccessoryPicker(g, opts) + renderSoldOutNotes(g);

@@ -993,7 +993,7 @@ const RULE_DEFAULTS = {
   depositPercent: 75,      // deposit customers can pay first, % of the total (0 = no deposit option)
   shippingFee: 15,         // shipping DEPOSIT added to the final payment ($1 packaging + the rest for postage); the unused part is refunded
   packagingFee: 1,         // $ of the shipping deposit kept for the envelope and packaging
-  logoPrice: 1,            // $ per print to add the customer's company logo (the "Add my logo" box)
+  logoPrice: 2,            // $ per print to add the customer's company logo (a part on every product)
   freeColors: 2,           // colors included in a print's price
   colorFee: 2,             // $ per print with more colors than that (more color changes = more work; 0 = no charge)
   minPrice: 0,             // lowest price for one calculated print (0 = no minimum)

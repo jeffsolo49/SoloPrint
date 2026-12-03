@@ -129,7 +129,7 @@ check('a past-work set price is used as is in the quote email', () => {
 });
 check('company logo add-on: the logo price is in the quote and the email asks for the logo', () => {
   const [m] = emailsFor('UPDATE', at({ phase: 'quote_sent', items: [{ name: 'Sign', qty: 2, filType: 'black', setPrice: 12, logo: true }] }), at({}));
-  assert(m.subject === 'Your SoloPrint quote: $26.00' && m.body.includes('Price: $26.00 ($13.00 each)') && m.body.includes('Add company logo: yes'), m.subject + '\n' + m.body);
+  assert(m.subject === 'Your SoloPrint quote: $28.00' && m.body.includes('Price: $28.00 ($14.00 each)') && m.body.includes('Add company logo: yes'), m.subject + '\n' + m.body);
 });
 check('orders marked paid with the old spelling count as paid, and re-saving one sends no second payment email', () => {
   const resaved = emailsFor('UPDATE', at({ phase: 'delivered', paymentStatus: 'payment_received' }), at({ phase: 'delivered', paymentStatus: 'payment_recieved' }));

@@ -160,7 +160,11 @@ The nudge: `joinHint` on the request form (their `state.batches` history: `singl
 
 ## Parts that replace each other
 
-A part with `swap` (owner form "Replaces other parts", e.g. "Drawer layout") is forced `optional`; parts sharing a swap name are alternatives and exactly one is `include`d (`swapDefaults` at the top of `applyPartColors` makes the first one the start; `swapPick` on a change). Customers see round buttons instead of tick boxes on the design page (`swapChosen`, `setDesignAddOn`), the request form (`setPartIncluded`) and the owner's edit form (`oePartInclude`); grams, time, price, colors and emails follow the one included, as for any optional part.
+A part with `swap` (owner form "Replaces other parts", e.g. "Drawer layout") is forced `optional`; parts sharing a swap name are alternatives and exactly one is `include`d (`swapDefaults` at the top of `applyPartColors` makes the first one the start; `swapPick` on a change). Customers pick on the design page in the color picker area (`renderSwapPicker`, inside `versionEditionPickers`; `swapChosen`, `setDesignAddOn`), and on the request form (`setPartIncluded`) and the owner's edit form (`oePartInclude`) with round buttons; the Parts list only mentions that a part is a choice; grams, time, price, colors and emails follow the one included, as for any optional part.
+
+## Design page order, company logo part
+
+The design page (`renderWorkDetail`) runs: photos, description, size, color picker (`renderColorIdeas`, with version/edition/choice pickers), Parts, the buy card with the price and request button, then videos, customer photos and reviews. The company logo is no longer its own section: it is an optional part in the Parts card on every design (`#logo-part`, `setDesignLogo`; switch `logoAddOn` in Show / hide) at rule `logoPrice` (default $2.00, editable in Settings > Prices).
 
 ## Accessories (part of ordering the main design)
 
