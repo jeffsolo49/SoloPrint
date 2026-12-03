@@ -3070,9 +3070,13 @@ const STATES = {
       const sale = printPrice(60, 20, { filType: 'color', salePct: 10 }, rules);
       const own = printPrice(60, 20, { filType: 'color', ownerPrice: 10, salePct: 50 }, rules);
       const oldQuote = orderRules({ phase: 'quote_sent', rates: { baseFee: 2, minuteRate: 0.024, gramRate: 0.024, specialGramRate: 0.034 } }, { rules: { minPrice: 5 } });
-      return [plain, added, floor, sale, own, oldQuote.minPrice];
+      const perDesign = printPrice(60, 20, { filType: 'color', designFee: 1 }, rules);
+      const setPriced = printPrice(60, 20, { filType: 'color', setPrice: 20, designFee: 1 }, rules);
+      return [plain, added, floor, sale, own, oldQuote.minPrice, perDesign, setPriced];
     });
     assert(Math.abs(r[1] - r[0] - 2.5) < 1e-9 && r[2] === 9 && Math.abs(r[3] - r[0] * 0.9) < 1e-9 && r[4] === 10 && r[5] === 0, JSON.stringify(r));
+    // a design's own flat fee adds to the shop-wide one (+1), and never to a set price
+    assert(Math.abs(r[6] - r[0] - 1) < 1e-9 && r[7] === 20, JSON.stringify(r));
     // owner sets a sale on the sample design; customers see the sticker and the lower price
     db.gallery.g1.data.price = 20;
     await page.evaluate(asOwner('gallery'));
