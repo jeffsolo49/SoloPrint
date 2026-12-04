@@ -2478,6 +2478,44 @@ function renderOwnerDashboard() {
   `;
 }
 
+// Designs on the site, with the part-by-part breakdown whenever the owner filled it in on the design.
+function designLibraryName(g) { return String(g.title || '').trim(); }
+function designInLibrary(g) {
+  const key = modelKeyFromItem({ link: '', name: designLibraryName(g) });
+  return !!(key && state.modelLibrary[key]);
+}
+function designPartsBreakdown(g) {
+  const parts = (g.parts || []).filter(p => p && p.name);
+  if (!parts.length) return '';
+  return `<ul class="lib-parts">${parts.map(p => `<li><strong>${esc(p.name)}</strong>${p.optional ? ' (optional add-on)' : ''}${p.grams > 0 ? ` · ${p.grams} g` : ''}${p.minutes > 0 ? ` · ${fmtMinutesWithHours(p.minutes)}` : ''}</li>`).join('')}</ul>`;
+}
+function addDesignsToLibrary() {
+  let added = 0;
+  state.gallery.forEach(g => {
+    const name = designLibraryName(g);
+    if (!name || !(g.minutes > 0) || !(g.grams > 0) || designInLibrary(g)) return;
+    const res = saveModelLibraryEntry({ name, link: '', minutes: g.minutes, grams: g.grams, filType: g.filType });
+    if (res.ok) added++;
+  });
+  showAlert('lib-ok', added ? `Added ${added} design${added === 1 ? '' : 's'} to Saved Models.` : 'Every design with a time and weight is already in Saved Models.', 'success');
+  render();
+}
+function renderLibraryDesigns() {
+  const designs = (state.gallery || []).filter(g => designLibraryName(g)).sort((a, b) => designLibraryName(a).localeCompare(designLibraryName(b), 'en', { sensitivity: 'base' }));
+  if (!designs.length) return '';
+  const missing = designs.filter(g => !designInLibrary(g) && g.minutes > 0 && g.grams > 0).length;
+  return `<div class="card">
+    <h3 class="card-title">Your designs (${designs.length})</h3>
+    <div class="field-help">Every design from the Designs page, with its print time and weight. Parts show underneath when you filled them in on the design.</div>
+    ${missing ? `<button type="button" class="btn-sm" onclick="addDesignsToLibrary()">Add ${missing} missing design${missing === 1 ? '' : 's'} to Saved Models</button>` : '<div class="field-help"><strong>All designs with a time and weight are in Saved Models.</strong></div>'}
+    <div class="lib-designs">${designs.map(g => `<div class="lib-design">
+      <div><strong>${esc(designLibraryName(g))}</strong>${g.published ? '' : ' <span class="field-help">(hidden)</span>'}${designInLibrary(g) ? '' : ' <span class="field-help">(not in Saved Models)</span>'}</div>
+      <div class="field-help">${g.minutes > 0 ? fmtMinutesWithHours(g.minutes) : 'no print time yet'} · ${g.grams > 0 ? g.grams + ' g' : 'no weight yet'}</div>
+      ${designPartsBreakdown(g)}
+    </div>`).join('')}</div>
+  </div>`;
+}
+
 function renderOwnerLibraryPage() {
   const libEntries = sortedLibraryEntries();
   return `
@@ -2493,6 +2531,7 @@ function renderOwnerLibraryPage() {
         <span>${librarySaveState === 'pending' ? 'Saving changes...' : 'All changes saved automatically'}</span>
       </div>
     </div>
+    ${renderLibraryDesigns()}
     <div class="card">
       <h3 class="card-title">Add Model</h3>
       <div class="lib-grid">
@@ -2537,7 +2576,7 @@ function renderOwnerLibraryPage() {
                   </td>
                   <td data-label="Grams"><input type="number" id="${rowId}-grams" value="${e.grams || ''}" min="0" step="0.1" placeholder="grams" oninput="queueLibraryRowSave('${encodedKey}', '${rowId}')" /></td>
                   <td><button class="btn-sm danger btn-icon" type="button" aria-label="Remove saved model" onclick="deleteLibraryEntry('${encodedKey}')">&times;<span class="lib-remove-text"> Remove</span></button></td>
-                </tr>`;
+                </tr>${(() => { const dg = (state.gallery || []).find(g => normalizeModelKey(designLibraryName(g)) === normalizeModelKey(e.name)); const bd = dg ? designPartsBreakdown(dg) : ''; return bd ? `<tr class="lib-parts-row"><td colspan="5">Parts of ${esc(e.name)}:${bd}</td></tr>` : ''; })()}`;
               }).join('')}
             </tbody>
           </table>

@@ -1427,6 +1427,18 @@ const STATES = {
     assert(db.library['name:vase'] && !db.library['name:planter'], `library is now: ${Object.keys(db.library).join(', ')}`);
     await page.close();
   });
+  await check('saved models list every design, with its parts, and can add the missing ones', async () => {
+    const db = fixtures();
+    db.gallery.g1.data.parts = [{ id: 'p1', name: 'Body', grams: 60 }, { id: 'p2', name: 'Lid', grams: 25, minutes: 30, optional: true }];
+    const page = await open(db);
+    await page.evaluate(asOwner('library'));
+    const txt = await page.textContent('.lib-designs');
+    assert(/Dragon Organizer/.test(txt) && /Body.*60 g/.test(txt) && /Lid.*optional add-on.*25 g/.test(txt), txt);
+    await page.click('button:has-text("missing design")');
+    await page.waitForTimeout(1200);
+    assert(db.library['name:dragon organizer'] || Object.keys(db.library).some(k => /dragon/.test(k)), Object.keys(db.library).join(', '));
+    await page.close();
+  });
   await check('gallery: add, hide and delete a design', async () => {
     const db = fixtures();
     const page = await open(db);
