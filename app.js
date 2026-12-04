@@ -64,7 +64,7 @@ function blankOwnerCalculator() {
 
 let state = {
   view: 'client', ownerUnlocked: false,
-  batches: [], clientTab: 'submit', ownerTab: 'dashboard', ordersTab: 'pending',
+  batches: [], clientTab: 'gallery', ownerTab: 'dashboard', ordersTab: 'pending',
   gallery: [], galleryLoaded: false, galleryError: false, galleryForm: null, galleryOpen: '',
   draftItems: [blankItem()],
   clientName: '', clientEmail: '', historyEmail: '', tokens: [], linksEmail: '', linksNote: '', pendingOwnerOrder: '', pendingReview: false, deskOpen: false, deskTab: 'need', deskOrder: '', customerQuery: '', notesOpen: {}, overviewOpen: false,
@@ -413,7 +413,7 @@ function renderTrackerSteps(batch, withStatus = true) {
   const steps = phases.map((p, idx) => {
     const cls = idx < currentIdx || phase === 'delivered' ? 'done' : idx === currentIdx ? 'current' : '';
     const at = history[p.id] || (p.id === 'estimate' ? batch.createdAt : null);
-    return `<div class="tracker-step ${cls}">
+    return `<div class="tracker-step ts-${idx + 1} ${cls}">
       <div class="tracker-dot">${cls === 'done' ? '✓' : idx + 1}</div>
       <div class="tracker-label">${esc(t('step_' + p.id))}</div>
       <div class="tracker-time">${cls && at ? shortTime(at) : idx === currentIdx + 1 && phase !== 'delivered' ? (p.id === 'delivered' && orderIsPreorder(batch) && preorderEtaText(batch) ? esc(preorderEtaText(batch)) : 'Next') : ''}</div>
@@ -1401,11 +1401,12 @@ function render() {
   paintColorPreviews();
   growMessageBoxes();
   driftReviews();
+  if (state.view === 'client' && state.clientTab === 'submit') refreshSteps();
   if (state.view === 'client' && state.clientTab === 'submit') queueDraftSave();
 }
 
-function renderBubble(tab, label, shortLabel, sub, iconPaths, badge = 0) {
-  const active = state.clientTab === tab;
+function renderBubble(tab, label, shortLabel, sub, iconPaths, badge = 0, also = []) {
+  const active = state.clientTab === tab || also.includes(state.clientTab);
   const name = `${label}: ${sub}${badge ? ` (${badge})` : ''}`;
   return `<button class="bubble ${active ? 'active' : ''}" type="button" onclick="setTab('${tab}')" aria-label="${esc(name)}" ${active ? 'aria-current="page"' : ''}>
     <span class="bubble-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${iconPaths}</svg></span>
@@ -1417,14 +1418,20 @@ function renderBubble(tab, label, shortLabel, sub, iconPaths, badge = 0) {
   </button>`;
 }
 
+// While shopping, a bar at the bottom keeps the request in reach: how many items, and a way back to it.
+function requestItemCount() { return (state.draftItems || []).filter(it => String(it.name || it.notes || it.link || '').trim()).length; }
+function renderCartBar() {
+  const n = requestItemCount();
+  if (!n || state.clientTab === 'submit' || state.view !== 'client') return '';
+  return `<div class="cart-bar" id="cart-bar"><button type="button" class="btn-primary" onclick="setTab('submit'); window.scrollTo(0, 0);">My request (${n} item${n === 1 ? '' : 's'}): finish and send &rarr;</button></div>`;
+}
+
 function renderClientApp() {
   const hasHistoryEmail = state.tokens.length > 0;
   return `
     <nav class="bubble-nav" aria-label="Main">
-      ${renderBubble('submit', t('navRequest'), t('navRequest'), t('navRequestSub'),
-        '<path d="M12 5v14M5 12h14"/>')}
       ${renderBubble('gallery', galleryName(), galleryName(), t('navGallerySub'),
-        '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>')}
+        '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>', 0, ['submit'])}
       ${renderBubble('jobs', t('navJobs'), t('navJobs'), t('navJobsSub'),
         '<path d="M9 5h11M9 12h11M9 19h11"/><path d="M4 5h.01M4 12h.01M4 19h.01"/>',
         hasHistoryEmail && state.batches.length ? state.batches.length : 0)}
@@ -1434,6 +1441,7 @@ function renderClientApp() {
       ${previewNote()}
       ${state.clientTab === 'submit' ? renderSubmitTab() : state.clientTab === 'gallery' ? renderGalleryTab() : state.clientTab === 'faq' ? '' : state.clientTab === 'policy' ? renderPolicyPage() : renderMyJobsTab()}
       ${renderFaq()}
+      ${renderCartBar()}
       ${renderFooter()}
     </main>`;
 }
@@ -1537,6 +1545,20 @@ function renderHowItWorks() {
 // Reviews as speech bubbles in one row: they get narrower as more are added, up to 4 across. With more than 4, they're
 // in a random order (fixed for this visit), the row scrolls sideways (drag, swipe, arrows) and drifts slowly to show it
 // can (`driftReviews`, paused while touched, hovered or focused, and off for people who ask for less motion).
+// A one-line rating by the order button: average stars and how many reviews and customer photos this design has.
+function renderReviewSummary(g) {
+  if (!featureOn('reviews')) return '';
+  const mine = state.settings.reviews.filter(r => r.designId === g.id);
+  const rated = mine.filter(r => Number(r.rating) > 0);
+  const photos = (state.settings.customerPhotos || []).filter(p => p.designId === g.id).length;
+  if (!mine.length && !photos) return '';
+  const avg = rated.length ? rated.reduce((n, r) => n + Number(r.rating), 0) / rated.length : 0;
+  const bits = [];
+  if (avg) bits.push(`<span class="review-stars-show" aria-hidden="true">★</span> <strong>${avg.toFixed(1)}</strong>`);
+  if (mine.length) bits.push(`${mine.length} review${mine.length === 1 ? '' : 's'}`);
+  if (photos) bits.push(`${photos} customer photo${photos === 1 ? '' : 's'}`);
+  return `<div class="review-summary" id="review-summary" role="img" aria-label="${avg ? avg.toFixed(1) + ' out of 5 stars, ' : ''}${esc(bits.map(b => b.replace(/<[^>]+>/g, '')).join(', '))}">${bits.join(' · ')}</div>`;
+}
 function renderReviews(reviews, title = t('reviewsTitle')) {
   if (!reviews.length || !featureOn('reviews')) return '';
   const many = reviews.length > 4;
@@ -1612,17 +1634,38 @@ function driftReviews() {
   requestAnimationFrame(step);
 }
 
+// Colored, numbered steps: each fills in with a check once it is done (refreshSteps keeps them current while typing).
+function stepDone(n) {
+  const items = state.draftItems || [], named = items.length && items.every(it => String(it.name || it.notes || it.link || '').trim());
+  if (n === 1) return !!named;
+  if (n === 2) return !!(String(state.clientName || '').trim() && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(state.clientEmail || '').trim()));
+  if (n === 3) return !!named;
+  return false;
+}
+function stepChip(n) { return `<span class="step-chip" data-step-chip="${n}" aria-hidden="true">${stepDone(n) ? '&#10003;' : n}</span>`; }
+function refreshSteps() {
+  document.querySelectorAll('[data-step]').forEach(el => {
+    const n = Number(el.dataset.step), done = stepDone(n);
+    el.classList.toggle('step-done', done);
+    const chip = el.querySelector('[data-step-chip]');
+    if (chip) chip.innerHTML = done ? '&#10003;' : String(n);
+  });
+  const total = requestTotalText();
+  ['send-bar-total', 'send-total-text'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = total; });
+}
+function requestTotalText() {
+  const items = state.draftItems || [];
+  try {
+    const rules = currentRules(), parts = items.map(it => calcTotal(it.minutes || it.knownMinutes, it.grams, it, it.qty, rules));
+    if (items.length && items.every(it => String(it.name || it.notes || it.link || '').trim()) && parts.every(v => v > 0)) return 'Estimated total $' + parts.reduce((x, y) => x + y, 0).toFixed(2);
+  } catch (e) { /* no estimate yet */ }
+  return 'Price confirmed in your quote';
+}
 function renderSubmitTab() {
   const items = state.draftItems;
   return `
     ${renderVacationBanner()}
-    ${featureOn('about') ? renderAboutCard() : ''}
-    ${(startHereHtml => startHereHtml || '')(renderStartHere())}
-    ${renderStartHere() ? '' : `<div class="start-request"><button type="button" class="btn-primary" id="start-request" onclick="document.getElementById('request-form')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })">Start your quote request &darr;</button></div>`}
-    ${featureOn('recentWork') ? renderRecentWork() : ''}
-    ${renderSoonIdeas()}
-    ${featureOn('howItWorks') ? renderHowItWorks() : ''}
-    ${renderReviews(state.settings.reviews)}
+    <button type="button" class="btn-link keep-shopping" id="keep-shopping" onclick="setTab('gallery')">&larr; Keep shopping</button>
     <div class="section-header" id="request-form">
       <div class="section-icon">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
@@ -1634,9 +1677,17 @@ function renderSubmitTab() {
     </div>
     ${state.resumedDraft ? `<div class="alert success" id="resume-note" style="display:block;margin:0 0 1rem;" role="status">Welcome back! Your request is filled in below, just as you left it. Finish it whenever you like.</div>` : ''}
 
-    <div class="card request-card">
+    <div class="card request-card step-card step-1 ${stepDone(1) ? 'step-done' : ''}" data-step="1">
+      <h3 class="card-title">${stepChip(1)} ${esc(t('itemsTitle'))}${items.length > 1 ? ` (${items.length}/${MAX_ITEMS})` : ''}</h3>
+      ${items.map((item, i) => renderItemBlock(item, i)).join('')}
+      ${items.length < MAX_ITEMS ? `
+        <button class="next-link-row" type="button" onclick="addItem()"><span class="plus-circle" aria-hidden="true">+</span> ${esc(t('addItem'))}</button>`
+        : `<div style="text-align:center;font-size:12px;color:var(--muted);padding:8px 0;">Maximum 10 items reached</div>`}
+    </div>
+
+    <div class="card request-card step-card step-2 ${stepDone(2) ? 'step-done' : ''}" data-step="2">
       <div class="field" style="margin-bottom:0;">
-        <label for="client-name" id="client-label">${esc(t('nameLabel'))} <span class="req">*</span></label>
+        <label for="client-name" id="client-label">${stepChip(2)} ${esc(t('nameLabel'))} <span class="req">*</span></label>
         <div class="info-inputs">
           <input type="text" id="client-name" value="${esc(state.clientName)}" placeholder="Jane Smith" autocomplete="name"
             oninput="state.clientName=this.value; clearErr(this,'err-name')" />
@@ -1649,20 +1700,19 @@ function renderSubmitTab() {
       </div>
     </div>
 
-    <div class="card request-card">
-      <h3 class="card-title">${esc(t('itemsTitle'))} (${items.length}/${MAX_ITEMS})</h3>
-      ${items.map((item, i) => renderItemBlock(item, i)).join('')}
-      ${items.length < MAX_ITEMS ? `
-        <button class="next-link-row" type="button" onclick="addItem()"><span class="plus-circle" aria-hidden="true">+</span> ${esc(t('addItem'))}</button>`
-        : `<div style="text-align:center;font-size:12px;color:var(--muted);padding:8px 0;">Maximum 10 items reached</div>`}
-    </div>
-
     ${renderBeforeSend()}
-    <button class="btn-primary" id="submit-btn" onclick="submitBatch()">${esc(t('submitButton'))}</button>
-    ${state.settings.links.messenger ? `<div class="field-help" style="text-align:center;margin-top:8px;">Questions first? <a class="btn-link" href="${esc(state.settings.links.messenger)}" target="_blank" rel="noopener noreferrer">Message me</a></div>` : ''}
-    <div class="field-help" style="text-align:center;margin-top:8px;">${esc(t('submitNote'))}${state.settings.about.replyTime ? ` (${esc(state.settings.about.replyTime.replace(/^I\s+/i, '').replace(/\.$/, ''))})` : ''}.</div>
-    <div class="alert error" id="submit-err"></div>
-    <div class="alert success" id="submit-ok"></div>
+    <div class="card step-card step-4" data-step="4" id="send-card">
+      <h3 class="card-title">${stepChip(4)} Check and send</h3>
+      <div class="send-total" aria-live="polite"><strong id="send-total-text">${esc(requestTotalText())}</strong></div>
+      ${renderDepositSteps()}
+      <div class="field-help">${esc(t('submitNote'))}${state.settings.about.replyTime ? ` (${esc(state.settings.about.replyTime.replace(/^I\s+/i, '').replace(/\.$/, ''))})` : ''}.</div>
+      <button class="btn-primary" id="submit-btn" onclick="submitBatch()">${esc(t('submitButton'))}</button>
+      ${state.settings.links.messenger ? `<div class="field-help" style="text-align:center;margin-top:8px;">Questions first? <a class="btn-link" href="${esc(state.settings.links.messenger)}" target="_blank" rel="noopener noreferrer">Message me</a></div>` : ''}
+      <div class="alert error" id="submit-err"></div>
+      <div class="alert success" id="submit-ok"></div>
+    </div>
+    <div class="send-bar" id="send-bar"><span class="send-bar-total" id="send-bar-total">${esc(requestTotalText())}</span>
+      <button type="button" class="btn-primary" onclick="submitBatch()">${esc(t('submitButton'))}</button></div>
   `;
 }
 
@@ -2055,7 +2105,10 @@ function renderModeChooser(i, current) {
   return `<div class="field" style="margin-bottom:4px;">
     <div class="mode-question" id="mode-question-${i}">${esc(t('modeQuestion'))}</div>
     <div class="mode-options">
-      ${opt('gallery', esc(t('modeGallery')), esc(t('modeGallerySub')), '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>')}
+      <button type="button" class="mode-option ${current === 'gallery' && state.draftItems[i] && state.draftItems[i].name ? 'selected' : ''}" id="mode-shop-${i}" onclick="setTab('gallery'); window.scrollTo(0, 0);">
+        <span class="mode-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></span>
+        <span><span class="mode-title">${esc(t('modeGallery'))}</span><span class="mode-sub">${esc(t('modeGallerySub'))}</span></span>
+      </button>
       ${opt('link', esc(t('modeLink')), esc(t('modeLinkSub')), '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>')}
       ${opt('idea', esc(t('modeIdea')), esc(t('modeIdeaSub')), '<path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>')}
     </div>
@@ -2152,12 +2205,11 @@ function renderItemBlock(item, i) {
             oninput="updateDraft(${i},'name',this.value)" />
         </div>
         <div id="preview-${i}" hidden></div>` : ''}
-      ${mode === 'gallery' && !item.name ? renderGalleryPicker(i) : ''}
+      ${mode === 'gallery' && !item.name ? `<div class="field empty-pick" id="empty-pick-${i}"><div class="field-help">Nothing chosen yet. Pick a design in the Shop, or use a link or your own idea above.</div><button type="button" class="btn-sm btn-buy" onclick="setTab('gallery'); window.scrollTo(0, 0);">Browse the Shop</button></div>` : ''}
       ${mode === 'gallery' && item.name ? `
         <div class="field" style="margin-bottom:8px;">
           <div class="picked-design" id="design-name-${i}"><span class="field-label">Design</span> <strong>${esc(item.name)}</strong></div>
           <div id="preview-${i}">${renderModelPreview(item)}</div>
-          <button type="button" class="btn-sm" style="margin-top:8px;" onclick="changeGalleryPick(${i})">Pick a different design</button>
         </div>
         <details class="item-note-fold" ${item.notes ? 'open' : ''}><summary>Add a note about this item (optional)</summary>
           <div class="field" style="margin:8px 0;">
@@ -3028,7 +3080,7 @@ function setTab(tab) {
   if (tab === 'gallery') loadGallery().then(render);
 }
 function goHome() {
-  state.clientTab = 'submit';
+  state.clientTab = 'gallery';
   if (state.galleryOpen) { state.galleryOpen = ''; setDesignUrl(''); }
   if (state.view === 'owner') { showClientView(); return; }
   render();
@@ -3958,6 +4010,7 @@ function renderWorkDetail(g) {
     ${renderColorIdeas(g)}
     ${renderDesignParts(g)}
     <div class="card">
+      ${renderReviewSummary(g)}
       ${renderPreorderNote(g)}
       <div id="work-price">${renderWorkPrice(g)}</div>
       ${cmShown(g) ? '' : '<div class="field-help" id="color-next-step">You pick your color on the next step.</div>'}
@@ -4055,7 +4108,8 @@ function showGalleryPhoto(id, n) {
 }
 
 function renderGalleryTab() {
-  const items = state.gallery.filter(g => g.published && !isAccessory(g));
+  const topIds = state.settings.topWork || [], rank = g => { const k = topIds.indexOf(g.id); return k < 0 ? 99 : k; };
+  const items = state.gallery.filter(g => g.published && !isAccessory(g)).sort((a, b) => rank(a) - rank(b));
   const open = state.galleryOpen && findDesign(state.galleryOpen);
   const header = `
     <div class="section-header">
@@ -4078,13 +4132,13 @@ function renderGalleryTab() {
       </button>`).join('')}</nav>
     ${renderWorkDetail(open)}`;
   const missing = state.galleryOpen ? `<div class="alert error" style="display:block;margin-bottom:1rem;">That design isn't available any more. Here's everything else.</div>` : '';
-  return `${header}${missing}
+  return `${renderVacationBanner()}${featureOn('about') ? renderAboutCard() : ''}${header}${missing}
     <div class="gallery-grid">${items.map(g => {
       const price = galleryPrice(g);
       return `<div class="gallery-card">
         ${renderGalleryPhoto(g)}
         <div class="gallery-body">
-          <div class="gallery-title"><button type="button" class="gallery-title-link" onclick="openWork('${esc(g.id)}')">${esc(g.title || 'Untitled')}</button>${g.preorder ? ` <span class="preorder-badge">${esc(t('preorderBadge'))}</span>` : ''}</div>
+          <div class="gallery-title"><button type="button" class="gallery-title-link" onclick="openWork('${esc(g.id)}')">${esc(g.title || 'Untitled')}</button>${topIds.includes(g.id) ? ' <span class="best-badge">Best seller</span>' : ''}${g.preorder ? ` <span class="preorder-badge">${esc(t('preorderBadge'))}</span>` : ''}</div>
           ${g.preorder && g.preorderReady ? `<div class="gallery-meta">Expected: ${esc(g.preorderReady)}</div>` : ''}
           ${accessoryDesigns(g).length ? '<div class="gallery-meta">Accessories available</div>' : ''}
           <div class="gallery-desc">${esc(writeupExcerpt(g.description))}</div>
@@ -4096,7 +4150,11 @@ function renderGalleryTab() {
         </div>
       </div>`;
     }).join('')}</div>
-    <div class="field-help" style="margin-top:14px;">Prices are per item; ones marked "automated estimate" are estimates. ${esc(galleryNote())} I'll review every request and confirm the price before asking for payment.</div>`;
+    ${renderNotSeeing()}
+    <div class="field-help" style="margin-top:14px;">Prices are per item; ones marked "automated estimate" are estimates. ${esc(galleryNote())} I'll review every request and confirm the price before asking for payment.</div>
+    ${renderSoonIdeas()}
+    ${featureOn('howItWorks') ? renderHowItWorks() : ''}
+    ${renderReviews(state.settings.reviews)}`;
 }
 
 // Add a gallery piece to the customer's request form with its known print time and grams.
@@ -5145,7 +5203,7 @@ function restoreDraft() {
 function clearDraft() {
   try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
 }
-document.addEventListener('input', e => { if (e.target.closest && e.target.closest('#app-root') && state.view === 'client' && state.clientTab === 'submit') queueDraftSave(); });
+document.addEventListener('input', e => { if (e.target.closest && e.target.closest('#app-root') && state.view === 'client' && state.clientTab === 'submit') { queueDraftSave(); refreshSteps(); } });
 
 // ── SUBMIT ────────────────────────────────────────────────────────────────
 async function submitBatch() {

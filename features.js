@@ -2382,7 +2382,7 @@ const OWNER_WIKI = [
   { id: 'owner-extras', area: 'Designs', title: 'Today list, price check, low filament, undo and emailing people interested', keys: 'today list price check version low filament stock undo put back earlier save email everyone interested bcc',
     steps: ['Orders opens with a "Today" card listing what to do, in order: answer, confirm, print, ship, new requests. Tap a name to open the order.', 'On a version tab, "Price check" shows what customers pay for that version in the starting colors and with a different color on every part.', 'A color running low shows on the bell, on Settings, and as a "Low on ..." tag on the designs that use it.', 'Editing a design: under the price, "Put back an earlier save" lists the last 5 saves on this device. Pick one and tap Put back (what you have now is kept too).', 'Designs > Pre-orders and people interested > "Email everyone interested" opens your email app with everyone in the hidden Bcc line, after you edit the text. Tap "Download pre-order interest (spreadsheet)" for the list as a file.', 'On a phone the parts list and color ideas start folded; tap "Show and edit" to open them.'], go: ['gallery', ''] },
   { id: 'inbox-etc', area: 'Getting started', title: 'Inbox, real photos, customer photos, start here and ideas coming soon', keys: 'inbox checklist done tick notification real photos customer photos approve start here ideas coming soon would buy nudge quote reminder',
-    steps: ['Orders > Inbox: one checklist of what waits on you: new requests and steps, customer messages, color ideas, photos and reviews to approve, "tell me when it is back" and "I would buy this" notes, low filament. Filter by Orders, Messages, Photos and reviews, Ideas and notes or Filament; tick each when done (or "Mark all done"); ticked ones go under Done. Tapping a notification on the bell opens the Inbox (orders still open the order).', 'Real photos: when you edit a design, "Real photos" (the finished print in real life) sits above "Photos". Customers see real photos first; no real photos means the other photos are used.', 'Customer photos: on a shipped order the customer can tap "Share a photo of your print". It waits in your Inbox: Approve shows it on that design\'s page (under "Photos from customers"), Dismiss throws it away.', 'The design page now goes photos, then colors and price, then the description.', 'Start here: three buttons at the top of the home page (a design, an idea, a custom part). Change the words in Settings > Wording > "Start here and ideas coming soon", or switch it off in Settings > Show / hide.', 'Ideas coming soon: Designs > "Ideas coming soon". Add an idea (name, a line, a picture). It shows on the home page with an "I would buy this" button that saves the visitor\'s name and email. You see how many want each one, can copy their emails, and "Make it a design" starts a hidden design from it.', 'Quote reminder: the email 3 days after an unanswered quote now offers to change colors, answer questions or adjust the size. Edit it in Settings > Emails.', 'Pre-order nudge: a day after someone picks pre-order colors and leaves their email but does not send a request, they get one email with a link back to their choices (Settings > Emails > Pre-order nudge). It needs supabase/drafts.sql run once more.'], go: ['dashboard', ''] },
+    steps: ['Orders > Inbox: one checklist of what waits on you: new requests and steps, customer messages, color ideas, photos and reviews to approve, "tell me when it is back" and "I would buy this" notes, low filament. Filter by Orders, Messages, Photos and reviews, Ideas and notes or Filament; tick each when done (or "Mark all done"); ticked ones go under Done. Tapping a notification on the bell opens the Inbox (orders still open the order).', 'Real photos: when you edit a design, "Real photos" (the finished print in real life) sits above "Photos". Customers see real photos first; no real photos means the other photos are used.', 'Customer photos: on a shipped order the customer can tap "Share a photo of your print". It waits in your Inbox: Approve shows it on that design\'s page (under "Photos from customers"), Dismiss throws it away.', 'The design page now goes photos, then colors and price, then the description.', 'The home page is now the Shop (the designs, best sellers first with a "Best seller" tag). Under the designs, "Don\'t see what you need?" has a link, an idea and a custom part. Customers have two menu buttons: Shop and Your Order Status (rename them in Settings > Wording).', 'Ideas coming soon: Designs > "Ideas coming soon". Add an idea (name, a line, a picture). It shows on the home page with an "I would buy this" button that saves the visitor\'s name and email. You see how many want each one, can copy their emails, and "Make it a design" starts a hidden design from it.', 'Quote reminder: the email 3 days after an unanswered quote now offers to change colors, answer questions or adjust the size. Edit it in Settings > Emails.', 'Pre-order nudge: a day after someone picks pre-order colors and leaves their email but does not send a request, they get one email with a link back to their choices (Settings > Emails > Pre-order nudge). It needs supabase/drafts.sql run once more.'], go: ['dashboard', ''] },
   { id: 'footer-size', area: 'Settings', title: 'Footer, policy pages, contact email, size and material', keys: 'footer policy privacy returns refund shipping timing contact email size height width depth dimensions material PLA where is my order',
     steps: ['Every customer page ends with a footer: "Where\'s my order?", Shipping and timing, If something goes wrong, Privacy, and your contact details.', 'Settings > About, links & reviews > "Footer: contact and policy pages": type a contact email (optional) and read each policy page. I wrote starting text from how your shop works: change anything that is not how you want it. Untick "Show this page in the footer" to hide one. "Use the starting text again" puts mine back. Tap Save settings.', 'Size: edit a design, find "Size and material". Type Height, Width and Depth of the fully built design and pick inches or centimeters. Pick one of the design\'s photos to show them on (the labels are drawn on it), or "No photo (text only)".', 'Material: leave blank for PLA, or type another material for that design. Customers see "Material: PLA" on every design page.'], go: ['settings', 'about'] },
   { id: 'sales', area: 'Designs', title: 'Sales and discounts (shiny SALE sticker)', keys: 'sale discount sticker coupon percent off holiday price lower',
@@ -3128,7 +3128,7 @@ function renderDesignParts(g) {
   if (!featureOn('designParts')) return '';
   const gparts = curParts(g), logoOn = featureOn('logoAddOn');
   if (!gparts.length && !logoOn) return '';
-  return `<details class="card design-parts" ${matchMedia('(max-width: 700px)').matches ? '' : 'open'}><summary class="fold-summary"><h3 class="card-title">Parts</h3></summary>
+  return `<details class="card design-parts step-card step-3" ${matchMedia('(max-width: 700px)').matches ? '' : 'open'}><summary class="fold-summary"><h3 class="card-title">Parts</h3></summary>
     <div class="field-help" style="margin-bottom:10px;">${gparts.some(p => p.optional && !p.swap) || logoOn ? 'Tick any add-ons you want; the price updates. ' : ''}${gparts.some(p => p.swap) ? 'Where a part has a choice, pick it in the options above. ' : ''}${gparts.length ? 'You can pick a color for each part when you request this.' : ''}</div>
     <div class="design-parts-grid">${gparts.map((p, k) => `<div class="design-part">
       ${p.photo ? `<a class="design-part-photo" href="${esc(p.photo)}" target="_blank" rel="noopener noreferrer" aria-label="Open the ${esc(p.name)} photo full size"><img src="${esc(p.photo)}" alt="${esc(p.name)}" referrerpolicy="no-referrer" loading="lazy" /></a>` : ''}
@@ -3303,9 +3303,9 @@ const SITE_TEXT = [
   ['Home and menu', [
     ['navRequest', 'Menu: request button', 'Request a Quote'],
     ['navRequestSub', 'Menu: request button, small text', 'Start a print or custom design'],
-    ['navGallery', 'Menu: past work button (also the past work page title)', 'Previous Design Work'],
-    ['navGallerySub', 'Menu: past work button, small text', "See what I've made"],
-    ['navJobs', 'Menu: my requests button (also that page title)', 'My Requests'],
+    ['navGallery', 'Menu: shop button (also the shop page title)', 'Shop'],
+    ['navGallerySub', 'Menu: shop button, small text', "Pick a design to order"],
+    ['navJobs', 'Menu: order status button (also that page title)', 'Your Order Status'],
     ['navJobsSub', 'Menu: my requests button, small text', 'Track your orders'],
     ['navFaq', 'Menu: questions button (also that page title)', 'FAQ'],
     ['navFaqSub', 'Menu: questions button, small text', 'Quick answers'],
@@ -3322,8 +3322,8 @@ const SITE_TEXT = [
     ['itemsTitle', 'Items heading', 'Items to print'],
     ['colorPhotoNote', 'Under a color\'s photo ({color} = the color name)', 'Photo: an example of {color} filament, printed before.'],
     ['modeQuestion', 'First question', 'What would you like printed?'],
-    ['modeGallery', 'Choice 1', 'Something from my past work'],
-    ['modeGallerySub', 'Choice 1, small text', 'Pick a design I have made before'],
+    ['modeGallery', 'Choice 1', 'Choose from the Shop'],
+    ['modeGallerySub', 'Choice 1, small text', 'Browse my designs and pick one'],
     ['modeLink', 'Choice 2', 'I have a link'],
     ['modeLinkSub', 'Choice 2, small text', 'A model on MakerWorld, Printables or Thingiverse'],
     ['modeIdea', 'Choice 3', 'I have an idea'],
@@ -4191,7 +4191,7 @@ function renderColorIdeas(g) {
   const choices = partColorChoices(), combos = cmCombosFor(g, choices), v = cmView(g, combos);
   const colors = cmViewColors(g.id), opts = designOpts(g.id);
   const price = designEstimate(g, colors, opts), item = designEstimateItem(g, colors, opts);
-  return `<div class="card color-ideas" id="color-ideas">
+  return `<div class="card color-ideas step-card step-2" id="color-ideas">
     <h3 class="card-title">${esc(t('colorIdeasTitle'))}</h3>
     <div class="field-help" style="margin-bottom:10px;">${esc(t('colorIdeasNote'))}</div>
     ${versionEditionPickers(g, designOpts(g.id))}
@@ -7722,9 +7722,22 @@ function renderStartHere() {
       ${opt('part', t('startPart'), t('startPartSub'), '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.4 2.4-2.1-.6-.6-2.1z"/>', "startHere('part')")}
     </div></div>`;
 }
+// "Not seeing it?" under the Shop: a link, an idea or a custom part (opens the request form on that choice).
+function renderNotSeeing() {
+  const opt = (id, title, sub, go) => `<button type="button" class="mode-option" id="notsee-${id}" onclick="${go}"><span><span class="mode-title">${esc(title)}</span><span class="mode-sub">${esc(sub)}</span></span></button>`;
+  return `<div class="card not-seeing" id="not-seeing"><h2 class="card-title">Don't see what you need?</h2>
+    <div class="mode-options">
+      ${opt('link', t('modeLink'), t('modeLinkSub'), "startHere('link')")}
+      ${opt('idea', t('modeIdea'), t('modeIdeaSub'), "startHere('idea')")}
+      ${opt('part', t('startPart'), t('startPartSub'), "startHere('part')")}
+    </div></div>`;
+}
 function startHere(kind) {
   state.startHint = kind === 'part' ? 'part' : '';
-  setItemMode(0, 'idea');
+  state.clientTab = 'submit';
+  const first = (state.draftItems || [])[0];
+  if (first && !String(first.name || first.notes || first.link || '').trim()) first.mode = '';
+  setItemMode(0, kind === 'link' ? 'link' : 'idea');
   render();
   document.getElementById('request-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   setTimeout(() => document.getElementById('notes-0')?.focus({ preventScroll: true }), 350);
@@ -7933,7 +7946,7 @@ function renderDeliveryChoice() {
 }
 function renderBeforeSend() {
   const sum = renderPreorderSummary(), gift = renderGiftCard(), q = renderQueueNotice(), del = renderDeliveryChoice();
-  return `<div class="card before-send" id="before-send"><h3 class="card-title">Before you send</h3>${del}${sum}${gift}${q}</div>`;
+  return `<div class="card before-send step-card step-3 ${stepDone(3) ? 'step-done' : ''}" data-step="3" id="before-send"><h3 class="card-title">${stepChip(3)} Before you send</h3>${del}${sum}${gift}${q}</div>`;
 }
 
 async function setSoonShowAt(v) { await saveSoonIdeas([...(state.settings.soonIdeas || [])], { soonShowAt: Math.max(0, parseInt(v, 10) || 0) }); }
@@ -8095,6 +8108,9 @@ function renderSentNote() {
   if (!n) return '';
   return `<div class="alert success sent-note" id="sent-note" role="status" style="display:block;"><strong>Thank you! I've received your request for ${n.n} item${n.n === 1 ? '' : 's'}.</strong>
     <div>I'll look it over and email a quote to ${esc(n.email)}${state.settings.about.replyTime ? ` (${esc(state.settings.about.replyTime.replace(/^I\s+/i, 'I '))})` : ''}. Nothing is charged until you tap "Looks good" on the quote. Your request is below, and you can track it here.</div>
+    <div class="what-next" id="what-next"><strong>What happens next</strong>
+      <ol><li>I email you a quote.</li><li>You tap "Looks good".</li><li>You pay once by Venmo${(Number(currentRules().shippingFee) || 0) > 0 ? ` (a $${(Number(currentRules().shippingFee) || 0).toFixed(2)} shipping deposit is included when it ships; the unused part is refunded)` : ''}.</li><li>I print it and ship it, and you can follow along under Your Order Status.</li></ol>
+      <div>Changed your mind? You get a full refund until I start printing.</div></div>
     <button type="button" class="btn-sm" onclick="state.sentNote = null; render();">Got it</button></div>`;
 }
 

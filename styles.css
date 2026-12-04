@@ -1856,3 +1856,33 @@ html.jump-on .main:not(.owner-main) { scroll-margin-top: 76px; }
 
 .delivery-choice { border: 0; margin: 0 0 12px; padding: 0; }
 .delivery-choice legend { font-weight: 700; margin-bottom: 6px; padding: 0; }
+
+/* Customer request steps: each a color; they fill with a check when done */
+:root { --step1: #b69bff; --step2: #45d4c4; --step3: #ffae57; --step4: #ff7fb8; --step5: #78dc94; --step-ink: #15122a; }
+.step-card { border-left: 6px solid var(--step-c, var(--border)); }
+.step-card.step-1 { --step-c: var(--step1); }
+.step-card.step-2 { --step-c: var(--step2); }
+.step-card.step-3 { --step-c: var(--step3); }
+.step-card.step-4 { --step-c: var(--step4); }
+.step-card.step-5 { --step-c: var(--step5); }
+.step-card.step-done { background: color-mix(in srgb, var(--step-c) 9%, var(--surface)); }
+.step-chip { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; border-radius: 999px; background: var(--step-c); color: var(--step-ink); font-weight: 800; font-size: 14px; margin-right: 6px; padding: 0 4px; }
+.cart-bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--border); z-index: 30; }
+.cart-bar .btn-primary { width: 100%; }
+.send-bar { position: sticky; bottom: 0; display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 10px 12px; margin-top: 12px; background: var(--surface); border-top: 2px solid var(--step4); z-index: 20; }
+.send-bar .btn-primary { width: auto; }
+.send-bar-total { font-weight: 700; }
+.send-total { font-size: 1.1rem; margin-bottom: 6px; }
+.keep-shopping { display: inline-block; margin: 4px 0 10px; }
+.empty-pick { margin: 8px 0; }
+.best-badge { display: inline-block; background: var(--step3); color: var(--step-ink); font-size: 12px; font-weight: 800; border-radius: 999px; padding: 2px 8px; vertical-align: middle; }
+
+/* Order status steps: each has its own color and fills in as the order moves along */
+.tracker-step.ts-1 { --ts: #b69bff; } .tracker-step.ts-2 { --ts: #6cb8ff; } .tracker-step.ts-3 { --ts: #45d4c4; }
+.tracker-step.ts-4 { --ts: #ffae57; } .tracker-step.ts-5 { --ts: #ff7fb8; } .tracker-step.ts-6 { --ts: #78dc94; }
+.tracker-step.done .tracker-dot { background: var(--ts, var(--accent)); border-color: var(--ts, var(--accent)); color: var(--step-ink); }
+.tracker-step.current .tracker-dot { border-color: var(--ts, var(--accent)); color: var(--text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ts, var(--accent)) 40%, transparent); }
+.tracker-step.done::before, .tracker-step.current::before { background: var(--ts, var(--accent)); }
+.what-next { margin: 10px 0; }
+.what-next ol { margin: 6px 0 6px 20px; padding: 0; }
+.review-summary { margin: 0 0 8px; font-size: 14px; }
