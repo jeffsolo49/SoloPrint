@@ -244,6 +244,7 @@ const STATES = {
   'owner dashboard': asOwner('dashboard'),
   'owner calculator': asOwner('calculator'),
   'owner gallery': asOwner('gallery'),
+  'owner gallery with 3D files': "(async () => { await " + asOwner('gallery') + "; editGalleryItem('g2'); const sq = (x, y, z, w, h, d) => { const v = [[x, y, z], [x + w, y, z], [x + w, y + h, z], [x, y + h, z], [x, y, z + d], [x + w, y, z + d], [x + w, y + h, z + d], [x, y + h, z + d]], f = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]]; return Float32Array.from(f.flatMap(t => t.flatMap(i => v[i]))); }; CM3D = { formId: state.galleryForm.id, parts: [{ uid: 1, name: 'Plate', tris: sq(0, 0, 0, 40, 20, 5), show: true, size: [40, 20, 5] }, { uid: 2, name: 'Clip', tris: sq(5, 5, 5, 6, 6, 8), show: false, size: [6, 6, 8] }], detail: 55, turn: 30, style: 'illustrated', up: 'z' }; render(); await new Promise(r => setTimeout(r, 400)); })()",
   'owner saved models': asOwner('library'),
   'owner sales data': asOwner('analytics'),
   'owner site settings': asOwner('settings'),
@@ -2709,6 +2710,69 @@ const STATES = {
     const made = Object.values(db.gallery).filter(g => !['g1', 'g2', 'g3'].includes(g.id));
     const main = made.find(g => g.data.title === 'Brand new sign');
     assert(made.length === 2 && main.published === false && main.data.preorder === true && main.data.parts.length === 2 && main.data.accessories.length === 1 && made.some(g => g.id === main.data.accessories[0]), JSON.stringify(made).slice(0, 400));
+    assert(!page.errors.length, page.errors.join('; '));
+    await page.close();
+  });
+  await check('3D files: pictures are made in the browser, hidden parts left out, detail simplifies, 3MF is read, and the files are never uploaded', async () => {
+    const stlBox = (x, y, z, w, h, d) => {
+      const v = [[x, y, z], [x + w, y, z], [x + w, y + h, z], [x, y + h, z], [x, y, z + d], [x + w, y, z + d], [x + w, y + h, z + d], [x, y + h, z + d]];
+      const f = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]];
+      return f.map(t => 'facet normal 0 0 0\nouter loop\n' + t.map(i => 'vertex ' + v[i].join(' ')).join('\n') + '\nendloop\nendfacet').join('\n');
+    };
+    const stl = (...boxes) => Buffer.from('solid x\n' + boxes.map(b => stlBox(...b)).join('\n') + '\nendsolid x\n');
+    const teeth = []; for (let i = 0; i < 20; i++) teeth.push([i * 2, 30, 0, 1, 1, 3]);   // a row of tiny teeth: the kind of detail the slider melts
+    const db = fixtures();
+    db.gallery.g2.data.parts = [{ id: 'p1', name: 'Plate', grams: 30 }, { id: 'p2', name: 'Letters', grams: 5 }];
+    const page = await open(db);
+    await page.evaluate(asOwner('gallery'));
+    await page.evaluate(() => { editGalleryItem('g2'); state.galleryForm.colorMap = null; render(); });
+    await page.waitForSelector('#cm-3d');
+    await page.setInputFiles('#cm3d-files', [
+      { name: 'Plate.stl', mimeType: 'model/stl', buffer: stl([0, 0, 0, 40, 20, 5], ...teeth) },
+      { name: 'Secret_clip.stl', mimeType: 'model/stl', buffer: stl([5, 5, 5, 6, 6, 8]) },
+      { name: 'Letters.stl', mimeType: 'model/stl', buffer: stl([10, 2, 5, 15, 2, 6]) }]);
+    await page.waitForSelector('#cm3d-name-2');
+    assert(await page.inputValue('#cm3d-name-1') === 'Secret clip' && await page.locator('.cm3d-part').count() === 3, 'file names become part names');
+    await page.waitForFunction(() => document.getElementById('cm3d-front')?.dataset.drawn === '1');
+    await page.uncheck('#cm3d-show-1');
+    await page.waitForFunction(() => document.querySelectorAll('#cm3d-legend li').length === 2);
+    assert(!/Secret/.test(await page.textContent('#cm3d-legend')), 'a part switched off is not in the picture');
+    const tris = await page.evaluate(() => {
+      const t = CM3D.parts[0].tris, b = cm3dBounds([t]);
+      return [100, 0].map(d => cm3dSimplify(t, d, b.lo, b.diag).i.length / 3);
+    });
+    assert(tris[1] < tris[0] * 0.7, `the Detail slider simplifies small features (${tris})`);
+    await page.fill('#cm3d-detail', '20');
+    await page.waitForFunction(() => document.getElementById('cm3d-detail-val').textContent === '20');
+    await page.click('#cm3d-use');
+    await page.waitForFunction(() => state.galleryForm.colorMap && state.galleryForm.colorMap.photoAlt, null, { timeout: 15000 });
+    const cm = await page.evaluate(() => state.galleryForm.colorMap);
+    const real = cm.regions.filter(r => r.part);
+    assert(real.length === 2 && real[0].part === 'p1' && real[1].part === 'p2' && cm.regions.some(r => !r.part), `parts matched by name: ${JSON.stringify(cm.regions)}`);
+    assert(!(await page.evaluate(() => state.galleryForm.parts.some(p => /secret/i.test(p.name)))), 'the hidden part was not added to the design');
+    const up = db.uploads.filter(u => /colors-(front|back)-/.test(u));
+    assert(up.length === 2 && db.uploads.every(u => !/\.(stl|3mf)/i.test(u)), `only pictures were uploaded: ${db.uploads}`);
+    assert(Object.values(db.files).every(f => f.body.slice(1, 4).toString() === 'PNG'), 'every uploaded file is a PNG picture');
+    const shares = await page.evaluate(async () => {
+      const m = state.galleryForm.colorMap, img = await cmPixels(m.photo), labels = labelPixels(img, cmHexes(m)), n = new Array(cmHexes(m).length).fill(0);
+      let seen = 0; for (let p = 0; p < labels.length; p++) if (img.data[p * 4 + 3] > 128) { n[labels[p]]++; seen++; }
+      return n.map(x => x / seen);
+    });
+    assert(shares.slice(0, 2).every(x => x > 0.03), `the existing area finder tells the parts apart exactly: ${shares}`);
+    // a 3MF (a zip) with a moved cube
+    const zlib = require('zlib');
+    const model = '<?xml version="1.0"?><model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources><object id="1" name="Base"><mesh><vertices>' +
+      [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0], [0, 0, 10], [10, 0, 10], [10, 10, 10], [0, 10, 10]].map(v => `<vertex x="${v[0]}" y="${v[1]}" z="${v[2]}"/>`).join('') + '</vertices><triangles>' +
+      [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]].map(t => `<triangle v1="${t[0]}" v2="${t[1]}" v3="${t[2]}"/>`).join('') +
+      '</triangles></mesh></object></resources><build><item objectid="1" transform="1 0 0 0 1 0 0 0 1 100 0 0"/></build></model>';
+    const name = Buffer.from('3D/3dmodel.model'), data = zlib.deflateRawSync(Buffer.from(model));
+    const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(8, 8); lh.writeUInt32LE(data.length, 18); lh.writeUInt32LE(model.length, 22); lh.writeUInt16LE(name.length, 26);
+    const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(8, 10); ch.writeUInt32LE(data.length, 20); ch.writeUInt32LE(model.length, 24); ch.writeUInt16LE(name.length, 28);
+    const local = Buffer.concat([lh, name, data]), central = Buffer.concat([ch, name]), end = Buffer.alloc(22);
+    end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10); end.writeUInt32LE(central.length, 12); end.writeUInt32LE(local.length, 16);
+    const zip = Array.from(Buffer.concat([local, central, end]));
+    const got = await page.evaluate(async bytes => { const parts = await cm3dParse3mf(Uint8Array.from(bytes).buffer); const b = cm3dBounds([parts[0].tris]); return { n: parts.length, name: parts[0].name, tris: parts[0].tris.length / 9, x: [b.lo[0], b.hi[0]] }; }, zip);
+    assert(got.n === 1 && got.name === 'Base' && got.tris === 12 && got.x[0] === 100 && got.x[1] === 110, `3MF read with its move: ${JSON.stringify(got)}`);
     assert(!page.errors.length, page.errors.join('; '));
     await page.close();
   });
