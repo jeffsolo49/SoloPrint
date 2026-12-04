@@ -209,7 +209,7 @@ const mailChoice = (page, send = true) => page.click(`.mail-modal button[data-se
 const requestSent = page => page.waitForFunction(() => /received your request/.test((document.getElementById('submit-ok') || {}).textContent || ''), null, { timeout: 15000 });
 
 let browser;
-async function open(db, { width = 1100, height = 900, suffix = '', init, colorScheme = 'light' } = {}) {
+async function open(db, { width = 1100, height = 900, suffix = '', init, colorScheme = 'light', shop = false } = {}) {
   const page = await browser.newPage({ viewport: { width, height }, colorScheme });
   page.errors = [];
   page.on('pageerror', e => page.errors.push(e.message));
@@ -219,6 +219,8 @@ async function open(db, { width = 1100, height = 900, suffix = '', init, colorSc
   if (init) await page.addInitScript(init);
   await page.goto(SITE + suffix);
   await page.waitForFunction(() => !state.loading);
+  // The site now opens on the Shop. Most tests are about the request form, so start there unless they ask for the Shop.
+  if (!shop && !suffix) await page.evaluate(() => { if (state.view === 'client' && state.clientTab === 'gallery') { state.clientTab = 'submit'; render(); } });
   await page.waitForTimeout(250);
   return page;
 }
@@ -558,8 +560,9 @@ const STATES = {
     await page.close();
   });
 
-  await check('home page shows about, how it works, reviews and Message me', async () => {
-    const page = await open(fixtures());
+  await check('home page (the Shop) shows about, the designs, how it works, reviews and Message me', async () => {
+    const page = await open(fixtures(), { shop: true });
+    assert(await page.isVisible('.gallery-grid') && await page.evaluate(() => state.clientTab) === 'gallery', 'the site opens on the Shop');
     const text = await page.textContent('main');
     assert(text.includes('spare time') && text.includes('How it works') && text.includes('Came out perfect'), 'a home section is missing');
     assert(await page.locator('a.btn-contact[href="https://m.me/soloprint"]').count() === 1, 'Message me button missing');
@@ -573,6 +576,9 @@ const STATES = {
     await page.waitForFunction(() => /A name sign/.test(localStorage.getItem('soloprint_request_draft_v1') || ''));
     await page.reload();
     await page.waitForFunction(() => !state.loading);
+    await page.waitForSelector('#cart-bar');
+    assert(/1 item/.test(await page.textContent('#cart-bar')), 'the Shop keeps My request in reach');
+    await page.evaluate(() => setTab('submit'));
     const got = await page.evaluate(() => [document.querySelector('#client-name')?.value, document.querySelector('#notes-0')?.value, localStorage.getItem('soloprint_request_draft_v1')]);
     assert(got[0] === 'Dana' && got[1] === 'A name sign', 'draft was not restored ' + JSON.stringify(got));
     await page.fill('#client-email', 'dana@example.com');
@@ -1563,7 +1569,7 @@ const STATES = {
     assert(db.settings.reviews[0].photos.length === 2, 'approved review should keep its photos');
     await owner.evaluate(() => { state.ownerTab = 'dashboard'; });
     await owner.close();
-    const shop = await open(db);
+    const shop = await open(db, { shop: true });
     await shop.waitForSelector('.review-photos img');
     assert(await shop.locator('.review-photos img').count() === 2, 'home page should show the review photos');
     await shop.close();
@@ -1572,7 +1578,7 @@ const STATES = {
     const db = fixtures();
     db.settings.faq = [{ id: 'q1', q: 'How long?', a: 'About a week.', live: true }];
     const page = await open(db);
-    assert(await page.locator('.bubble-nav .bubble').count() === 3, 'the menu has 3 buttons: the FAQ is at the bottom of every page');
+    assert(await page.locator('.bubble-nav .bubble').count() === 2, 'the menu has 2 buttons (Shop, Your Order Status): the FAQ is at the bottom of every page');
     for (const tab of ['submit', 'gallery', 'jobs']) {
       await page.evaluate(t => setTab(t), tab);
       assert(await page.locator('#faq-list').count() === 1, `FAQ missing at the bottom of ${tab}`);
@@ -2025,7 +2031,7 @@ const STATES = {
     const andrea = rv.find(r => r.name === 'Andrea'), apple = rv.find(r => /really work/.test(r.text));
     assert(rv.length === 3 && andrea.rating === 5 && andrea.source === 'etsy' && andrea.date === '2026-10-23' && apple.name === '' && apple.rating === 4, JSON.stringify(rv));
     await page.close();
-    const home = await open(db);
+    const home = await open(db, { shop: true });
     await home.waitForSelector('.review');
     const txt = await home.textContent('.reviews');
     assert(/on Etsy/.test(txt) && /★★★★★/.test(txt), txt);
@@ -3001,15 +3007,15 @@ const STATES = {
     assert(!page.errors.length, page.errors.join('; '));
     await page.close();
   });
-  await check('start here: three ways in; ideas coming soon: customers say "I would buy this", the owner sees who and adds ideas', async () => {
+  await check('not seeing it: link, idea or custom part; ideas coming soon: customers say "I would buy this", the owner sees who and adds ideas', async () => {
     const db = fixtures();
     db.settings.soonIdeas = [{ id: 's1', title: 'Cable Hook', text: 'For the desk', photo: '', live: true }];
-    const page = await open(db);
-    assert(await page.isVisible('#start-here') && await page.isVisible('#start-designs') && await page.isVisible('#start-idea') && await page.isVisible('#start-part'), 'start here');
-    await page.click('#start-part');
+    const page = await open(db, { shop: true });
+    assert(await page.isVisible('#not-seeing') && await page.isVisible('#notsee-link') && await page.isVisible('#notsee-idea') && await page.isVisible('#notsee-part'), 'not seeing it');
+    await page.click('#notsee-part');
     await page.waitForSelector('#notes-0');
-    assert(/The part you need/.test(await page.getAttribute('#notes-0', 'placeholder')) && !(await page.$('#start-here')), 'the custom part path asks for the part, and the buttons go away');
-    await page.evaluate(() => { state.soonFor = ''; render(); });
+    assert(/The part you need/.test(await page.getAttribute('#notes-0', 'placeholder')), 'the custom part path asks for the part');
+    await page.evaluate(() => { setTab('gallery'); state.soonFor = ''; render(); });
     assert(await page.isVisible('#soon-ideas'), 'ideas coming soon');
     await page.click('#soon-want-s1');
     await page.fill('#soon-name', 'Pat Lee'); await page.fill('#soon-email', 'pat@example.com');
@@ -3050,13 +3056,13 @@ const STATES = {
     assert(await wide.evaluate(() => document.querySelector('.work-desc').open) && !(await wide.isVisible('#buy-bar')), 'on a wide screen they stay open and there is no bottom bar');
     await wide.close();
   });
-  await check('request form: one "Before you send" card; Start here replaces the big Request button; ideas show a count only when enough want them', async () => {
+  await check('request form: one "Before you send" card; the Shop shows ideas with a count only when enough want them', async () => {
     const db = fixtures();
     Object.assign(db.gallery.g1.data, { preorder: true, minutes: 150, grams: 85, price: 40 });
     db.settings.soonIdeas = [{ id: 's1', title: 'Cable Hook', text: '', photo: '', live: true, wanted: 6 }, { id: 's2', title: 'Tray', text: '', photo: '', live: true, wanted: 2 }];
     db.settings.soonShowAt = 5;
-    const page = await open(db);
-    assert(await page.isVisible('#start-here') && !(await page.$('#start-request')), 'the big Request button is replaced by Start here');
+    const page = await open(db, { shop: true });
+    assert(await page.isVisible('#not-seeing') && !(await page.$('#start-request')), 'no big Request button: the Shop has the designs and "Don\'t see what you need?"');
     const soon = await page.textContent('#soon-ideas');
     assert(/6\s*people want this/.test(soon) && !/2\s*people want this/.test(soon), soon);
     await page.evaluate(leadIn);
@@ -3257,6 +3263,7 @@ const STATES = {
     await page.evaluate(() => closeWork());
     await page.click('.gallery-card:has-text("Dragon Organizer") .gallery-title-link');
     await page.waitForSelector('#work-price');
+    assert(/4\.5/.test(await page.textContent('#review-summary')) && /1 review/.test(await page.textContent('#review-summary')), 'a rating line sits by the order button');
     await page.click('#buy-bar-btn');
     await page.waitForSelector('#client-name');
     await page.fill('#client-name', 'Casey'); await page.fill('#client-email', 'casey@example.com');
@@ -3265,6 +3272,8 @@ const STATES = {
     await page.waitForSelector('#sent-note');
     assert(/received your request/.test(await page.textContent('#sent-note')) && /casey@example\.com/.test(await page.textContent('#sent-note')), 'a lasting confirmation on My Requests');
     assert(await page.evaluate(() => scrollY) < 50, 'they land at the top of My Requests');
+    assert(/What happens next/.test(await page.textContent('#what-next')) && /shipping deposit/.test(await page.textContent('#what-next')) && /full refund/.test(await page.textContent('#what-next')), 'the note says what happens next, shipping deposit and refund');
+    assert(await page.locator('.tracker-step.ts-1').count() >= 1, 'order steps carry their own colors');
     await page.close();
   });
   await check('part photos: uploading in the edit form adds the photo and saving keeps it', async () => {
@@ -3356,7 +3365,7 @@ const STATES = {
     await page.waitForTimeout(300);
     assert(db.jobs['s1'].rates && db.jobs['s1'].rates.baseFee === 3, `rates not saved on the quote: ${JSON.stringify(db.jobs['s1'].rates)}`);
     await page.close();
-    const customer = await open(db);
+    const customer = await open(db, { shop: true });
     const home = await customer.textContent('body');
     assert(home.includes('Send me your idea'), 'edited how-it-works step missing');
     await customer.click('text=I have an idea');
@@ -3368,8 +3377,8 @@ const STATES = {
   await check('request form: choices stay on top, the chosen form appears below, switching keeps what was typed', async () => {
     const page = await open(fixtures());
     const order = await page.$$eval('.request-card .mode-title', ts => ts.map(t => t.textContent));
-    assert(order.join() === 'Something from my past work,I have a link,I have an idea', `choice order ${order}`);
-    assert(await page.$('.mode-option.selected:has-text("Something from my past work")') && await page.$('.gallery-pick-tile'), 'past work should be picked to start with, showing the designs');
+    assert(order.join() === 'Choose from the Shop,I have a link,I have an idea', `choice order ${order}`);
+    assert(await page.$('#empty-pick-0') && !(await page.$('.gallery-pick-tile')), 'an empty item points to the Shop and holds no second copy of the gallery');
     await page.click('text=I have an idea');
     assert(await page.$('.mode-option.selected[aria-pressed="true"]:has-text("I have an idea")') && await page.$('#mode-form-0 #notes-0'), 'idea form not shown below the choices');
     assert(!(await page.$('text=Change')), 'the old Change link is still there');
@@ -3382,23 +3391,28 @@ const STATES = {
     assert(/what you started earlier/.test(await page.textContent('.draft-restored')), 'no note that the draft came back');
     await page.close();
   });
-  await check('a choice tapped with nothing typed is not remembered: past work is picked again on return', async () => {
+  await check('a choice tapped with nothing typed is not remembered: the item points to the Shop again on return', async () => {
     const page = await open(fixtures(), { init: () => localStorage.setItem('soloprint_request_draft_v1', JSON.stringify({ clientName: '', clientEmail: '', savedAt: Date.now(), items: [{ mode: 'link', qty: 1 }] })) });
-    assert(await page.$('.mode-option.selected:has-text("Something from my past work")'), 'an old empty "I have a link" choice was restored');
+    assert(await page.$('#empty-pick-0') && !(await page.$('#link-0')), 'an old empty "I have a link" choice was restored');
     await page.close();
   });
-  await check('past work: pick a design right in the form, with a way back', async () => {
-    const page = await open(fixtures());
-    await page.click('text=Something from my past work');
-    await page.waitForSelector('.gallery-pick-tile');
-    const tiles = await page.$$eval('.gallery-pick-tile', ts => ts.map(t => t.textContent.trim()));
-    assert(tiles.join() === 'Dragon Organizer,Name Sign', `tiles ${tiles}`);
-    await page.click('.gallery-pick-tile:has-text("Dragon Organizer")');
-    assert(/Dragon Organizer/.test(await page.textContent('#design-name-0')) && await page.evaluate(() => state.draftItems[0].galleryId) === 'g1', 'design not picked');
-    await page.click('text=Pick a different design');
-    assert(await page.$('.gallery-pick-tile'), 'no way back to the designs');
-    await page.click('text=I have an idea');
-    assert(await page.$('#notes-0'), 'could not switch away from past work');
+  await check('shop to request: a design added from the Shop shows on the form, the cart bar leads back, and the Shop button is always there', async () => {
+    const page = await open(fixtures(), { shop: true });
+    await page.evaluate(async () => { await loadGallery(); requestGalleryItem('g1'); });
+    await page.waitForSelector('#design-name-0');
+    assert(/Dragon Organizer/.test(await page.textContent('#design-name-0')) && await page.evaluate(() => state.draftItems[0].galleryId) === 'g1', 'design not added');
+    assert(!(await page.$('text=Pick a different design')), 'the old button is gone');
+    assert(await page.locator('.step-card[data-step]').count() >= 3, 'colored numbered steps');
+    await page.fill('#client-name', 'Pat Lee'); await page.fill('#client-email', 'pat@example.com');
+    assert(await page.evaluate(() => document.querySelector('[data-step="2"]').classList.contains('step-done')), 'details step is marked done');
+    await page.click('#keep-shopping');
+    await page.waitForSelector('#cart-bar');
+    assert(/1 item/.test(await page.textContent('#cart-bar')), await page.textContent('#cart-bar'));
+    await page.click('#cart-bar button');
+    await page.waitForSelector('#submit-btn');
+    assert(/Estimated total \$/.test(await page.textContent('#send-bar-total')), 'a total stays at the bottom: ' + await page.textContent('#send-bar-total'));
+    await page.click('#mode-shop-0');
+    assert(await page.evaluate(() => state.clientTab) === 'gallery', 'the Shop choice goes to the Shop');
     await page.close();
   });
   await check('unsent requests are saved for the reminder email, and cleared once sent', async () => {
@@ -3492,23 +3506,18 @@ const STATES = {
     assert(/Agreed to design terms/.test(await after.textContent('#order-c1')), 'owner does not see the agreement');
     await after.close();
   });
-  await check('home page My Work: best sellers first, newest to fill, names under the photos, then SEE MORE', async () => {
+  await check('the Shop: best sellers first with a badge, then the rest', async () => {
     const db = fixtures();
     db.gallery.g4 = { id: 'g4', published: true, sort_order: 3, created_at: '2026-10-01T00:00:00Z', data: { title: 'Newest', photos: ['https://img.test/n.png'] } };
-    db.gallery.g1.created_at = '2026-01-01T00:00:00Z'; db.gallery.g2.created_at = '2026-02-01T00:00:00Z';
     db.jobs['b1'] = { id: 'b1', clientName: 'A', clientEmail: 'a@example.com', createdAt: ago(100), phase: 'delivered', items: [{ name: 'Name Sign', mode: 'gallery', galleryId: 'g2', qty: 3, grams: 5 }] };
     const owner = await open(db);
     await owner.evaluate(asOwner('dashboard'));
     await owner.waitForTimeout(300);
     assert(JSON.stringify(db.settings.topWork) === '["g2"]', `best sellers ${JSON.stringify(db.settings.topWork)}`);
     await owner.close();
-    const page = await open(db);
-    const names = await page.$$eval('.work-grid .work-card-name', els => els.map(e => e.textContent.trim()));
-    assert(names.join('|') === 'Name Sign|Newest|Dragon Organizer|', `tiles ${names.join('|')}`);
-    const covered = await page.$$eval('.work-grid .work-card', cards => cards.some(c => { const img = c.querySelector('img'), name = c.querySelector('.work-card-name'); return img && name && name.getBoundingClientRect().top < img.getBoundingClientRect().bottom - 1; }));
-    assert(!covered, 'a name covers its photo');
-    await page.click('.work-more');
-    assert(await page.evaluate(() => state.clientTab) === 'gallery', 'SEE MORE does not open Past Work');
+    const page = await open(db, { shop: true });
+    const names = await page.$$eval('.gallery-grid .gallery-title', els => els.map(e => e.textContent.trim()));
+    assert(/^Name Sign/.test(names[0]) && /Best seller/.test(names[0]) && !names.slice(1).some(n => /Best seller/.test(n)), `tiles ${names.join('|')}`);
     await page.close();
   });
   await check('your name and email: one label, short one-line note', async () => {
@@ -4048,7 +4057,7 @@ const STATES = {
     await page.close();
   });
   await check('reviews: bubbles narrow as more are added (4 across); more than 4 shuffle, scroll and drift', async () => {
-    const page = await open(fixtures());
+    const page = await open(fixtures(), { shop: true });
     const many = n => page.evaluate(n => { state.settings.reviews = Array.from({ length: n }, (x, k) => ({ id: 'r' + k, name: 'C' + k, text: 'Review ' + k })); render(); }, n);
     await many(3);
     let boxes = await page.$$eval('.reviews .review', els => els.map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.width)]; }));
