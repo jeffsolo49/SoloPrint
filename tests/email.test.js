@@ -197,15 +197,21 @@ check('shipped email: tracking, invoice and the shipping deposit refund', () => 
   assert(body.includes('on its way') && body.includes('Tracking number: USPS 9400 1111'), body);
   assert(body.includes('Shipping deposit paid: $15.00') && body.includes('Total paid: $24.28') && body.includes('refunded $4.50') && body.includes("I'll send your $4.50 shipping deposit refund"), body);
 });
-check('confirmed email asks for the deposit with a Venmo link', () => {
+check('confirmed email asks for the full price in one Venmo payment, no deposit', () => {
   const body = emailsFor('UPDATE', at({ phase: 'order_received' }), at({ phase: 'quote_sent' }))[0].body;
-  assert(/deposit \(75% of the total\)/.test(body) && /amount=6\.96/.test(body), body);
+  assert(!/deposit \(/.test(body) && /amount=9\.28/.test(body) && /in one Venmo payment/.test(body) && /full refund until I start printing/.test(body), body);
+});
+check('new orders pay the shipping deposit in the same payment; pickup pays none', () => {
+  const ship = emailsFor('UPDATE', at({ delivery: 'ship', phase: 'order_received' }), at({ delivery: 'ship', phase: 'quote_sent' }))[0].body;
+  assert(/Total: \$24\.28/.test(ship) && /your print plus the \$15\.00 shipping deposit/.test(ship) && /amount=24\.28/.test(ship) && /includes a \$15\.00 shipping deposit/.test(ship), ship);
+  const pick = emailsFor('UPDATE', at({ delivery: 'pickup', phase: 'order_received' }), at({ delivery: 'pickup', phase: 'quote_sent' }))[0].body;
+  assert(/Total: \$9\.28/.test(pick) && /amount=9\.28/.test(pick) && /no shipping charge/.test(pick), pick);
 });
 check('quote email links straight to the order', () => {
   const body = emailsFor('UPDATE', at({ phase: 'quote_sent' }), at({}))[0].body;
   assert(body.includes('https://soloprint.vercel.app/?o=' + KEY) && !body.includes('requests=') && !body.includes('jane%40example.com') && !body.includes('#order-'), body);
-  assert(/Shipping is not included in this total\. It depends on where you live/.test(body) && /\$15\.00 shipping deposit/.test(body), 'the quote should say shipping is not included');
-  assert(/Tapping it confirms your details, and I'll send you the deposit request right away/.test(body), body);
+  assert(/Shipping is separate\. It depends on where you live/.test(body) && /\$15\.00 shipping deposit/.test(body), 'the quote should say shipping is separate');
+  assert(/Tapping it confirms your details, and I'll send you the payment request right away/.test(body), body);
 });
 check('order links hold a long private key, never the customer\'s email', () => {
   const { orderLink } = load();

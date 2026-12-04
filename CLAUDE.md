@@ -67,6 +67,10 @@ Venmo note (`venmoNote`, email-templates.js, shared): "SoloPrint" + up to 3 word
 the rest later = two) and that the shipping deposit is only partly refunded, based on the real packaging and postage cost (quote, reminder, confirmed,
 deposit, printing done, payment, shipped emails; site order action; `shippingDepositNote`). Keep that when editing these texts.
 
+## One payment (no deposits)
+
+Orders made on the request form carry `delivery` ('ship' | 'pickup', `renderDeliveryChoice` in the "Before you send" card, `state.delivery`, kept by `cleanBatch`); `payUpFront(order)` (shared, email-templates.js) is true for those. They pay ONE Venmo payment: `amountLeft` = total + `shipDue` (rule `shippingFee`, 0 for pickup); `depositAmount` = total; `finalPayment` = { fee: shipDue, remainder: 0 once paid }. The owner has one "Payment received" button (`renderNextStep` case 'deposit'; amount starts at `expectedPayment`). Paid in full goes straight through the old paid-in-full path (Printing done → Ready to ship with no extra email). The shipping deposit refund (postage typed with tracking) is unchanged. `shopRules` forces `depositPercent` 0 (the Settings field is gone), so `payWording` is always the pay-in-full wording; orders with no `delivery` (made earlier) keep their old way, including "Deposit received", the final payment and the shipping deposit at the end. New email variables `payNote`, `shippingNote`, `cancelNote` (`payExtras`): refund rule = full refund until printing starts; after that custom designs aren't refunded and past-work designs may get a partial refund. Pre-orders pay in full like everything else.
+
 ## Color ideas: reverse, save, share
 
 On a design with parts and a color-ideas picture, customers see "Reverse colors" (`reverseColors`, `reverseCmColors`; only when exactly 2 different colors are on show; also on the request form's part colors, `reversePartColors`),

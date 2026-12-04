@@ -39,11 +39,10 @@ const RULE_FIELDS = [
     ['minuteRate', 'Print time ($ per minute)', 0.001, m => `$${(m * 60).toFixed(2)} per hour`],
     ['gramRate', 'Filament, regular colors ($ per gram)', 0.001, g => `$${(g * 1000).toFixed(2)} per kg`],
     ['specialGramRate', 'Filament, special colors ($ per gram)', 0.001, g => `$${(g * 1000).toFixed(2)} per kg`],
-    ['depositPercent', 'Deposit customers can pay first (% of the total, 0 = none)', 5],
     ['logoPrice', 'Company logo add-on ($ per print)', 0.5],
     ['freeColors', 'Colors included in a print (more costs extra)', 1],
     ['colorFee', 'Extra colors charge ($ per print with more colors than that; 0 = none)', 0.5],
-    ['shippingFee', 'Shipping deposit added to the final payment ($; the unused part is refunded)', 1],
+    ['shippingFee', 'Shipping deposit paid with the order ($; the unused part is refunded after shipping)', 1],
     ['packagingFee', 'Packaging kept from the shipping deposit ($)', 0.5]
   ]],
   ['Special order rolls', [
@@ -179,8 +178,8 @@ function renderApprovedNotice(b) {
   const who = n.email ? ` to ${esc(n.email)}` : '';
   return `<div class="alert success approved-note" id="approved-note-${esc(b.id)}" role="status" tabindex="-1" style="display:block;">
     <strong>Thank you! Your order is confirmed.</strong>
-    ${n.sent ? `<div>Your deposit instructions have been emailed${who}. Open that email and follow the Venmo link to pay the deposit. If you don't see it in a few minutes, check your spam folder.</div>`
-      : `<div>I'll make sure I can make it, then email your deposit instructions${who}. Watch your inbox (and spam folder).</div>`}
+    ${n.sent ? `<div>Your payment instructions have been emailed${who}. Open that email and follow the Venmo link to pay. If you don't see it in a few minutes, check your spam folder.</div>`
+      : `<div>I'll make sure I can make it, then email your payment instructions${who}. Watch your inbox (and spam folder).</div>`}
   </div>`;
 }
 function renderCustomerOrderExtras(b) {
@@ -301,7 +300,7 @@ function renderOrderQueue(b) {
   if (b.phase === 'order_received') {
     if (!queueTime(b)) {
       const q = queueEstimate(state.queue.filter(e => e.at || e.printing), rules, '', custom);
-      return `<div class="queue-note"><strong>Your place in line is set when your deposit comes in.</strong> Right now there ${q.ahead === 1 ? 'is' : 'are'} ${aheadText(q.ahead).replace(' of yours', '')}; after that, expect about ${daysText(q.minDays, q.maxDays).replace(/^about /, '')} to print.</div>`;
+      return `<div class="queue-note"><strong>Your place in line is set when your payment comes in.</strong> Right now there ${q.ahead === 1 ? 'is' : 'are'} ${aheadText(q.ahead).replace(' of yours', '')}; after that, expect about ${daysText(q.minDays, q.maxDays).replace(/^about /, '')} to print.</div>`;
     }
     const q = queueEstimate(state.queue, rules, queueTime(b), custom);
     return `<div class="queue-note"><strong>You're #${q.ahead + 1} in line.</strong> Expect it to be printed in ${daysText(q.minDays, q.maxDays)}.</div>`;
@@ -653,7 +652,7 @@ function cmpUse(i) {
 // What a phase or payment change emails the customer (matches Code.gs emailsFor); '' = no email.
 function emailForPhase(b, phase) {
   if ((b.phase || '') === 'production' && phase === 'order_received') return '';
-  return { quote_sent: 'your quote', order_received: 'the "order confirmed" email, which asks for the deposit',
+  return { quote_sent: 'your quote', order_received: 'the "order confirmed" email, which asks for the payment',
     final_payment_needed: 'the "printing is done" email, which asks for the rest and the shipping deposit',
     delivered: 'the "order shipped" email with tracking, invoice and refund note' }[phase] || '';
 }
@@ -664,6 +663,7 @@ function expectedPayment(b, status) {
   if (Number(b.balancePaid) > 0) return Number(b.balancePaid);
   const done = phaseIndex(b.phase || 'estimate') >= phaseIndex('final_payment_needed');
   if (b.paymentStatus === 'deposit_received') return done ? finalPayment(b, total, rules).remainder : amountLeft(b, total, rules);
+  if (payUpFront(b)) return amountLeft(b, total, rules);
   return done ? balanceDue(b, total, rules) : total;
 }
 // Asks how much they paid. The customer's receipt email says this amount, so it has to be right. null = cancelled, NaN = not an amount.
@@ -695,8 +695,8 @@ function renderEmailGuide() {
       <tbody>
       ${row('You have read the request and the quote is right.', 'Send quote', 'The quote email, with a link to approve.')}
       ${row('You need answers before you can quote (optional).', 'Confirm details with the customer, then Send email', 'The email you wrote and checked, exactly as shown.')}
-      ${row('They tapped Looks good and you are happy to go ahead.', 'Confirm order', 'The order-confirmed email, asking for the deposit (if ticked).')}
-      ${row('Their Venmo deposit shows in your Venmo app.', 'Deposit received (type the amount they paid)', 'A deposit receipt that says how much they paid. Their place in line starts now.')}
+      ${row('They tapped Looks good and you are happy to go ahead.', 'Confirm order', 'The order-confirmed email, asking for the full payment (if ticked).')}
+      ${row('Their Venmo payment shows in your Venmo app.', 'Payment received (type the amount they paid)', 'A receipt that says how much they paid. Their place in line starts now.')}
       ${row('The print is finished and photographed.', 'Printing done', 'The printing-done email: the rest plus the shipping deposit, and a request for their address. Nothing if they already paid in full.')}
       ${row('Their Venmo for the rest and the shipping deposit shows in your Venmo app.', 'Payment received (type the amount they paid)', 'A payment receipt that says how much they paid. The order moves to Ready to ship.')}
       ${row('You have mailed the package and have the tracking number.', 'Save tracking and mark Shipped', 'The order-shipped email with tracking, invoice and refund note. Then send the refund by Venmo yourself.')}
@@ -2345,10 +2345,10 @@ const OWNER_WIKI = [
     steps: ['Open the new request. Read "Their request" and the conversation.', 'For each item, fill in the print time and grams (a set price from your designs fills itself in).', 'If you need answers first, use "Confirm details with the customer" to send them questions instead.', 'Tap "Send quote", check the email in the pop-up, and send it. The customer gets a link to approve.'], go: ['dashboard'] },
   { id: 'edit-request', area: 'Orders', title: 'Change what the customer asked for, set your own price, add charges', keys: 'edit request own price owner price charge extra charge custom design terms special order roll',
     steps: ['Before the quote is sent, tap "Edit their request" on the order.', 'You can change names, items, colors and notes, set your own price per item (it beats the calculation), and "Add a charge" with your own label (the customer sees the label and amount).', 'Save. Then send the quote as usual.'] },
-  { id: 'confirm', area: 'Orders', title: 'Confirm an order (and ask for the deposit)', keys: 'confirm approved looks good deposit request auto',
-    steps: ['When a customer taps "Looks good", the order normally confirms itself and asks for the deposit.', 'To confirm each order yourself instead, tap "Let me confirm each order myself" on an order waiting for approval (or switch it in Settings > Show / hide).', 'Then the order waits in Needs me: tap "Confirm order" and check the email.'] },
-  { id: 'payments', area: 'Orders', title: 'Record a deposit or payment', keys: 'deposit received paid it all payment received venmo amount receipt',
-    steps: ['When the money shows in your Venmo, open the order.', 'Type the amount you received in "Amount in your Venmo".', 'Tap "Deposit received", "They paid it all", or (at the end) "Payment received". The receipt email says that amount.', 'A deposit (or full payment) sets their place in the print line.'] },
+  { id: 'confirm', area: 'Orders', title: 'Confirm an order (and ask for the payment)', keys: 'confirm approved looks good deposit payment request auto',
+    steps: ['When a customer taps "Looks good", the order normally confirms itself and asks for the full payment (the print plus the shipping deposit, if it ships).', 'To confirm each order yourself instead, tap "Let me confirm each order myself" on an order waiting for approval (or switch it in Settings > Show / hide).', 'Then the order waits in Needs me: tap "Confirm order" and check the email.'] },
+  { id: 'payments', area: 'Orders', title: 'Record a payment', keys: 'deposit received paid it all payment received venmo amount receipt shipping deposit pickup refund',
+    steps: ['New orders pay once: the print plus a shipping deposit (nothing extra for pickup). When the money shows in your Venmo, open the order.', 'Type the amount you received in "Amount in your Venmo" (it starts at the right amount).', 'Tap "Payment received". The receipt email says that amount, and their place in the print line starts.', 'After you ship, type the real postage with the tracking: the unused part of the shipping deposit is refunded by Venmo.', 'Orders made before this change still show "Deposit received" and "They paid it all".'] },
   { id: 'printing', area: 'Orders', title: 'Printing done (and the final payment request)', keys: 'printing done finished photo final payment remainder shipping deposit',
     steps: ['Add a photo of the finished print first under "Notes and photos": the customer sees it and it goes in the email.', 'Tap "Printing done". If they still owe money, they are emailed the rest plus the shipping deposit and asked for their address.', 'If they already paid in full, no payment email goes out and the order moves to Ready to ship.', 'Filament for the order comes off your stock now.'] },
   { id: 'print-anyway', area: 'Orders', title: 'Print before the deposit comes in', keys: 'print without deposit unpaid more menu',
@@ -3357,12 +3357,12 @@ const SITE_TEXT = [
     ['colorIdeasTitle', 'Design page: color ideas heading', 'Color ideas'],
     ['colorIdeasNote', 'Design page: under the color ideas heading', 'This design repainted in other colors, to help you choose. Colors on a screen are close, not exact.'],
     ['colorIdeasOwn', 'Design page: button to pick your own colors', 'Pick your own'],
-    ['colorIdeasRequest', 'Design page: the main order button under color ideas', 'Create Order and Send Deposit'],
-    ['depositStepsTitle', 'Design page: heading over the deposit steps', 'How the deposit works'],
+    ['colorIdeasRequest', 'Design page: the main order button under color ideas', 'Create Order'],
+    ['depositStepsTitle', 'Design page: heading over the order steps', 'How ordering works'],
     ['depositStep1', 'Deposit step 1', 'Tap the button, check your order, add your name and email, and send it.'],
     ['depositStep2', 'Deposit step 2', 'I look it over and send you a quote with the final price.'],
-    ['depositStep3', 'Deposit step 3 ({depositPercent} = the deposit percent from Settings > Prices)', 'Tap "Looks good" on your quote. I email you a Venmo link for the deposit ({depositPercent}% of the total), or you can pay it all at once.'],
-    ['depositStep4', 'Deposit step 4', 'Pay the deposit with Venmo. Your place in line starts when it arrives, and then I print it.'],
+    ['depositStep3', 'Order step 3 ({shippingFee} = the shipping deposit from Settings > Prices)', 'Tap "Looks good" on your quote. I email you one Venmo link for the full price (plus a ${shippingFee} shipping deposit if it ships; the unused part is refunded).'],
+    ['depositStep4', 'Order step 4', 'Pay with Venmo. Your place in line starts when it arrives, and then I print it. A full refund is yours until printing starts.'],
     ['colorIdeasYours', 'Request form: under the picture of their colors', 'Your colors on this design. Colors on a screen are close, not exact.'],
   ]],
   ['Order steps customers see', [
@@ -3373,7 +3373,7 @@ const SITE_TEXT = [
     ['step_quote_sent', 'Step 3 name', 'Quote Ready'],
     ['stepInfo_quote_sent', 'Step 3 description', "Your quote is ready. Review the price below and tap \"Looks good\" if you'd like to go ahead."],
     ['step_order_received', 'Step 4 name', 'Confirmed & Printing'],
-    ['stepInfo_order_received', 'Step 4 description', 'Your order is confirmed. Once your deposit is in, you have a place in line and it will be printed.'],
+    ['stepInfo_order_received', 'Step 4 description', 'Your order is confirmed. Once your payment is in, you have a place in line and it will be printed.'],
     ['step_final_payment_needed', 'Step 5 name', 'Printing Complete'],
     ['stepInfo_final_payment_needed', 'Step 5 description', 'Your print is done. We need your final payment, shipping deposit (partly refunded based on the actual postage cost) and shipping address before we send it out.'],
     ['step_ready_to_ship', 'Step 6 name', 'Ready to Ship'],
@@ -4361,7 +4361,7 @@ const MANUAL_EMAILS = [
     ok: b => b.phase === 'quote_sent' && !b.customerApprovedAt, need: 'Available while a quote is waiting for their answer.' },
   { key: 'quote', label: 'Send the quote again', normally: 'Sent when you send the quote.',
     ok: b => b.phase === 'quote_sent', need: 'Available while the quote is sent.' },
-  { key: 'confirmed', label: 'Send the deposit request again', normally: 'Sent when you confirm the order.',
+  { key: 'confirmed', label: 'Send the payment request again', normally: 'Sent when you confirm the order.',
     ok: b => b.phase === 'order_received', need: 'Available while the order is confirmed and printing.' },
   { key: 'final_payment_needed', label: 'Send the final payment request again', normally: 'Sent when printing is done.',
     ok: b => b.phase === 'final_payment_needed', need: 'Available at Printing Complete.' },
@@ -5292,7 +5292,7 @@ function startPractice(galleryId) {
     item = { ...blankItem(), name: 'Phone stand', qty: 2, filType: 'black', grams: 30, knownMinutes: 90, mode: 'link', notes: 'Can it fit a tablet too?' };
   }
   const now = new Date().toISOString();
-  const order = normalizeBatch({ id: 'practice', clientName: 'Pat Practice', clientEmail: 'pat.practice@example.com', createdAt: now,
+  const order = normalizeBatch({ id: 'practice', clientName: 'Pat Practice', clientEmail: 'pat.practice@example.com', createdAt: now, delivery: 'ship',
     phase: 'estimate', paymentStatus: 'unpaid', items: [item], phaseHistory: { estimate: now } });
   state.practice = { order, messages: [], questions: '', mins: String(item.knownMinutes || ''), grams: String(item.grams || ''), tracking: '', remindedAt: '', reviewAskedAt: '' };
   practiceEmail('owner_new', true);
@@ -5317,7 +5317,7 @@ function practiceVars(order) {
   const vars = { name: o.clientName, customerName: o.clientName, customerEmail: o.clientEmail, title: orderTitle(o), submitted: formatAustinTime(o.createdAt),
     items: detailsItemsText(o), itemsWithPrices: withPrices, estimate: est ? est.toFixed(2) : '', total: total ? total.toFixed(2) : '',
     specialRoll: '', extraCharges: '', amountDue: left > 0 ? left.toFixed(2) : '', venmoLink: left > 0 ? venmoPayUrl(o, left, o.paymentStatus === 'deposit_received' ? 'balance' : 'full') : '',
-    ...payWording(o, rules),
+    ...payWording(o, rules), ...payExtras(o, rules),
     depositDue: left > 0 && o.paymentStatus !== 'deposit_received' && depositAmount(o, total || 0, rules) > 0 && depositAmount(o, total || 0, rules) < total ? depositAmount(o, total, rules).toFixed(2) : '',
     depositPercent: String(Math.round(Number(rules.depositPercent) || 0)),
     depositLink: left > 0 && o.paymentStatus !== 'deposit_received' && depositAmount(o, total || 0, rules) > 0 && depositAmount(o, total || 0, rules) < total ? venmoPayUrl(o, depositAmount(o, total, rules), 'deposit') : '',
@@ -7898,7 +7898,7 @@ function inboxNotifications() {
 // The steps to the deposit, under the main order button (the wording is editable in Settings > Wording).
 function renderDepositSteps() {
   const pct = Number(currentRules().depositPercent) || 0;
-  const steps = [1, 2, 3, 4].map(n => t('depositStep' + n).replace(/\{depositPercent\}/g, String(pct))).filter(Boolean);
+  const steps = [1, 2, 3, 4].map(n => t('depositStep' + n).replace(/\{depositPercent\}/g, String(pct)).replace(/\{shippingFee\}/g, (Number(currentRules().shippingFee) || 0).toFixed(0))).filter(Boolean);
   if (!steps.length) return '';
   return `<div class="deposit-steps" id="deposit-steps"><div class="deposit-steps-title">${esc(t('depositStepsTitle'))}</div>
     <ol>${steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>`;
@@ -7923,10 +7923,17 @@ function refreshBuyBar(id) {
 
 
 // The request form's last stop: the pre-order check, the gift option and the current wait, in one card.
+// Ship it (the shipping deposit is part of the one payment) or pick it up (no shipping charge).
+function renderDeliveryChoice() {
+  const fee = (Number(currentRules().shippingFee) || 0).toFixed(2), pick = state.delivery === 'pickup';
+  return `<fieldset class="delivery-choice" id="delivery-choice"><legend>How do you want to get it?</legend>
+    <label class="special-order-check"><input type="radio" name="delivery" id="delivery-ship" ${pick ? '' : 'checked'} onchange="state.delivery = 'ship'; render(); document.getElementById('delivery-ship')?.focus();" /> Ship it to me</label>
+    <label class="special-order-check"><input type="radio" name="delivery" id="delivery-pickup" ${pick ? 'checked' : ''} onchange="state.delivery = 'pickup'; render(); document.getElementById('delivery-pickup')?.focus();" /> I'll pick it up</label>
+    <div class="field-help">${pick ? 'No shipping charge. I will message you to arrange the pickup.' : `Your one Venmo payment includes a $${fee} shipping deposit. After I mail it, I refund the part that isn't spent on packaging and postage, based on the real cost.`}</div></fieldset>`;
+}
 function renderBeforeSend() {
-  const sum = renderPreorderSummary(), gift = renderGiftCard(), q = renderQueueNotice();
-  if (!sum && !gift && !q) return '';
-  return `<div class="card before-send" id="before-send"><h3 class="card-title">Before you send</h3>${sum}${gift}${q}</div>`;
+  const sum = renderPreorderSummary(), gift = renderGiftCard(), q = renderQueueNotice(), del = renderDeliveryChoice();
+  return `<div class="card before-send" id="before-send"><h3 class="card-title">Before you send</h3>${del}${sum}${gift}${q}</div>`;
 }
 
 async function setSoonShowAt(v) { await saveSoonIdeas([...(state.settings.soonIdeas || [])], { soonShowAt: Math.max(0, parseInt(v, 10) || 0) }); }
