@@ -333,7 +333,7 @@ function renderCustomerOrderAction(batch) {
         <div class="alert error" id="terms-err-${esc(batch.id)}"></div>
       </div>` : ''}
       <button class="btn-primary" id="customer-approve-${esc(batch.id)}" type="button" onclick="customerApproveQuote('${esc(batch.id)}')">Looks good, I'd like to order</button>
-      <div class="order-action-sub">${featureOn('autoDeposit') ? "Tapping this confirms your details, and I'll send you the deposit request right away. Nothing is charged until you pay it." : "Nothing is charged yet. We'll confirm we can make your order before asking for payment."}</div>
+      <div class="order-action-sub">${featureOn('autoDeposit') ? "Tapping this confirms your details, and I'll send you the payment request right away. Nothing is charged until you pay it." : "Nothing is charged yet. We'll confirm we can make your order before asking for payment."}</div>
     </div>`;
   }
   if (phaseIndex(phase) >= phaseIndex('order_received')) {
@@ -359,11 +359,15 @@ function renderCustomerOrderAction(batch) {
     }
     if (currentRules().venmo && total) {
       const deposit = depositAmount(batch, total, rules);
-      const offerDeposit = batch.phase === 'order_received' && deposit > 0 && deposit < total;
+      const offerDeposit = !payUpFront(batch) && batch.phase === 'order_received' && deposit > 0 && deposit < total;
+      const due = amountLeft(batch, total, rules), ship = shipDue(batch, rules), fee = (Number(rules.shippingFee) || 0).toFixed(2);
+      const shipLine = payUpFront(batch)
+        ? (ship ? `This includes a $${ship.toFixed(2)} shipping deposit. After I mail it, I refund the part that isn't spent on packaging and postage, based on the real cost.` : 'You chose pickup, so there is no shipping charge.')
+        : `Shipping is extra: a $${fee} shipping deposit is collected with your final payment and partly refunded based on the actual postage cost.`;
       return `<div class="order-action">
         ${offerDeposit ? `<a class="btn-venmo" href="${esc(venmoPayUrl(batch, deposit, 'deposit'))}">Pay the ${Math.round(deposit / total * 100)}% deposit, $${deposit.toFixed(2)}, with Venmo</a>` : ''}
-        <a class="${offerDeposit ? 'btn-secondary btn-venmo-full' : 'btn-venmo'}" href="${esc(venmoPayUrl(batch, total, 'full'))}">Pay ${offerDeposit ? 'in full, ' : ''}$${total.toFixed(2)} with Venmo</a>
-        <div class="order-action-sub">${offerDeposit ? `Pay a deposit now and the rest when your print is done (two Venmo payments), or pay in full now (one Venmo payment). ` : ''}Shipping is extra: a $${(Number(rules.shippingFee) || 0).toFixed(2)} shipping deposit is collected with your final payment and partly refunded based on the actual postage cost. Opens Venmo with the amount filled in.${featureOn('queue') && batch.phase === 'order_received' ? ' Your place in line is set when your payment comes in.' : ''} We'll mark it received once it comes through.</div>
+        <a class="${offerDeposit ? 'btn-secondary btn-venmo-full' : 'btn-venmo'}" href="${esc(venmoPayUrl(batch, due, 'full'))}">Pay ${offerDeposit ? 'in full, ' : ''}$${due.toFixed(2)} with Venmo</a>
+        <div class="order-action-sub">${offerDeposit ? `Pay a deposit now and the rest when your print is done (two Venmo payments), or pay in full now (one Venmo payment). ` : ''}${shipLine} Opens Venmo with the amount filled in.${featureOn('queue') && batch.phase === 'order_received' ? ' Your place in line is set when your payment comes in.' : ''} We'll mark it received once it comes through.</div>
       </div>`;
     }
   }
@@ -597,6 +601,7 @@ function normalizeBatch(batch) {
     customerApprovedAt: cleanIso(batch.customerApprovedAt),
     deliveryNotes: cleanText(batch.deliveryNotes),
     gift: cleanGift(batch.gift),   // "this is a gift": who for and a message
+    delivery: batch.delivery === 'pickup' || batch.delivery === 'ship' ? batch.delivery : undefined,   // ship it (pays the shipping deposit) or pickup; missing = an older order
     preorderEta: cleanText(batch.preorderEta, 80).trim(),   // owner's expected print and ship time for a pre-order
     deliveryTracking: cleanText(batch.deliveryTracking, 200),
     deliveryDate: cleanText(batch.deliveryDate, 100),
@@ -2746,7 +2751,7 @@ function renderOwnerAnalyticsPage() {
 }
 
 // Where an order is: step n of 6, what it's waiting on, and whether that's you.
-const DESK_STEPS = ['New request', 'Quote', 'Deposit', 'Printing', 'Final payment', 'Ship'];
+const DESK_STEPS = ['New request', 'Quote', 'Payment', 'Printing', 'Final payment', 'Ship'];
 function deskStep(b) {
   const p = b.phase || 'estimate', paid = isPaidInFull(b);
   if (beforeQuote(p)) return { n: 1, key: 'quote', mine: true, label: p === 'details_check' ? 'Waiting for their answers (you can still send the quote)' : 'New request: price it and send the quote' };
@@ -2822,15 +2827,20 @@ function renderNextStep(b, st) {
   switch (st.key) {
     case 'quote': return box('Next step: price it and send the quote', renderQuoteForm(b));
     case 'approve': return box(`Waiting on ${name}`, `<p>Quote sent ${fmtShort((b.phaseHistory || {}).quote_sent)}. When ${name} taps "Looks good", the order comes back to Needs me for you to confirm.</p>
-      ${featureOn('autoDeposit') ? `<p class="field-help">Right now orders confirm themselves (and ask for the deposit) when the customer approves. <button type="button" class="btn-link" onclick="deskManualConfirm()">Let me confirm each order myself</button></p>` : ''}`);
+      ${featureOn('autoDeposit') ? `<p class="field-help">Right now orders confirm themselves (and ask for the payment) when the customer approves. <button type="button" class="btn-link" onclick="deskManualConfirm()">Let me confirm each order myself</button></p>` : ''}`);
     case 'confirm': {
-      const dep = depositAmount(b, total, rules);
+      const dep = depositAmount(b, total, rules), due = amountLeft(b, total, rules);
       return box('Next step: confirm the order', `<p>${name} approved the quote${b.customerApprovedAt ? ` on ${esc(formatAustinTime(b.customerApprovedAt))}` : ''}. Read the conversation below and answer anything first if you need to.</p>
-        ${mailBox(`the "order confirmed" email asking for the $${dep.toFixed(2)} deposit`)}${go('Confirm order', `deskConfirm('${id}')`, 'confirmed')}`);
+        ${mailBox(payUpFront(b) ? `the "order confirmed" email asking for $${due.toFixed(2)}${shipDue(b, rules) ? ` (includes the $${shipDue(b, rules).toFixed(2)} shipping deposit)` : ' (pickup: no shipping deposit)'}` : `the "order confirmed" email asking for $${due.toFixed(2)} in one payment`)}${go('Confirm order', `deskConfirm('${id}')`, 'confirmed')}`);
     }
-    case 'deposit': return box(`Waiting on ${name}: the deposit`, `<p>Deposit asked: $${depositAmount(b, total, rules).toFixed(2)} of $${total.toFixed(2)}. When it shows in your Venmo, type the amount and tap Deposit received.</p>
+    case 'deposit': {
+      if (payUpFront(b)) return box(`Waiting on ${name}: the payment`, `<p>Payment asked: $${amountLeft(b, total, rules).toFixed(2)}${shipDue(b, rules) ? ` (the print plus the $${shipDue(b, rules).toFixed(2)} shipping deposit)` : ' (pickup: no shipping deposit)'}. When it shows in your Venmo, type the amount and tap Payment received.</p>
+        ${amount('payment_received')}${mailBox('a receipt for that amount')}
+        <div class="step-buttons">${go('Payment received', `deskPayment('${id}', 'payment_received')`, 'payment')}</div>`, true);
+      return box(`Waiting on ${name}: the deposit`, `<p>Deposit asked: $${depositAmount(b, total, rules).toFixed(2)} of $${total.toFixed(2)}. When it shows in your Venmo, type the amount and tap Deposit received.</p>
       ${amount('deposit_received')}${mailBox('a receipt for that amount')}
       <div class="step-buttons">${go('Deposit received', `deskPayment('${id}', 'deposit_received')`, 'deposit')}<button type="button" class="btn-secondary" data-run="${esc(`deskPayment('${id}', 'payment_received')`)}" onclick="askMail('${id}', this.dataset.run, 'payment')">They paid it all</button></div>`, true);
+    }
     case 'print': {
       const pos = ownerQueuePosition(b), paid = isPaidInFull(b), fp = finalPayment(b, total, rules);
       return box('Next step: print it', `${pos ? `<p>#${pos} in line.</p>` : ''}
@@ -2906,6 +2916,7 @@ function renderOrderFolds(b, st) {
     ${renderSendEmailFold(b)}
     ${renderFulfilment(b)}
     <details class="desk-fold" ${b.gift ? 'open' : ''}><summary>Their request (${b.items.length} item${b.items.length === 1 ? '' : 's'}, sent ${esc(createdLabel)})${b.gift ? ' · GIFT' : ''}</summary>
+      ${b.delivery === 'pickup' ? `<div class="alert" style="display:block;"><strong>Pickup: no shipping deposit.</strong> Arrange where and when with the customer.</div>` : ''}
       ${b.gift ? `<div class="alert" style="display:block;"><strong>${esc(giftLine(b))}</strong><div class="field-help">Put their message in the box.</div></div>` : ''}
       <div class="owner-item-summary-list">
         ${b.items.map((it, i) => `<div class="owner-item-summary">
@@ -5196,6 +5207,7 @@ async function submitBatch() {
       restoredDraft: undefined
     })),
     gift: cleanGift(state.gift),
+    delivery: state.delivery === 'pickup' ? 'pickup' : 'ship',
     status: 'pending',
     phase: 'estimate',
     paymentStatus: 'unpaid',
@@ -5220,6 +5232,7 @@ async function submitBatch() {
   btn.disabled = false; btn.textContent = 'Submit Quote Request';
   state.draftItems = [blankItem()];
   state.gift = { on: false, name: '', note: '' };
+  state.delivery = 'ship';
   clearDraft();
   clearServerDraft(clientEmail);
   state.resumedDraft = false;

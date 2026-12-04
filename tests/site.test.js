@@ -656,7 +656,7 @@ const STATES = {
     await page.waitForSelector('text=Venmo');
     assert(db.jobs['1'].customerApprovedAt && db.jobs['1'].phase === 'order_received', 'approving should confirm the order: ' + db.jobs['1'].phase);
     assert(/deposit/i.test(await page.textContent('#order-1')), 'the customer should be asked for the deposit right away');
-    assert(/deposit instructions have been emailed/i.test(await page.textContent('#approved-note-1')), 'on-screen confirmation that the deposit instructions were emailed');
+    assert(/payment instructions have been emailed/i.test(await page.textContent('#approved-note-1')), 'on-screen confirmation that the payment instructions were emailed');
     await page.close();
     const off = fixtures();
     off.settings.features = { autoDeposit: false };
@@ -664,7 +664,7 @@ const STATES = {
     assert(/We'll confirm we can make your order before asking for payment/.test(await page2.textContent('#order-1')), 'with the switch off the old wording stays');
     await page2.click('#customer-approve-1');
     await page2.waitForSelector('text=We got your go-ahead');
-    assert(/email your deposit instructions/i.test(await page2.textContent('#approved-note-1')), 'with the switch off they are told the instructions are coming');
+    assert(/email your payment instructions/i.test(await page2.textContent('#approved-note-1')), 'with the switch off they are told the instructions are coming');
     assert(off.jobs['1'].phase === 'quote_sent' && off.jobs['1'].customerApprovedAt, 'with the switch off the order waits for the owner');
     await page2.close();
   });
@@ -2603,7 +2603,7 @@ const STATES = {
     const page = await open(db);
     const r = await page.evaluate(() => { const o = { items: [{ preorder: true }], phase: 'quote_sent' }; const rules = orderRules(o, state.settings);
       return [rules.depositPercent, payWording(o, rules).howPaying, fmtShortDate(preorderReadyDate(1, { preorderTiming: { launch: '2030-01-10', days: 5, extraDays: 1, breaks: [] } }, new Date('2029-12-01')).toISOString())]; });
-    assert(r[0] === 75 && /deposit/.test(r[1]) && /Jan 1[5-7]/.test(r[2]), JSON.stringify(r));
+    assert(r[0] === 0 && /one Venmo payment/.test(r[1]) && /Jan 1[5-7]/.test(r[2]), JSON.stringify(r));
     await page.close();
   });
   await check('pre-orders step 1: name and email first, saved at once, then the options; the owner sees who is interested', async () => {
@@ -2931,7 +2931,7 @@ const STATES = {
     await page.evaluate(() => requestGalleryItem('g1'));
     await page.waitForSelector('#preorder-summary');
     const box = await page.textContent('#preorder-summary');
-    assert(/Check your pre-order/.test(box) && /Dragon Organizer/.test(box) && /\$40\.00/.test(box) && /deposit about/.test(box) && /shipping can be combined/.test(box), box);
+    assert(/Check your pre-order/.test(box) && /Dragon Organizer/.test(box) && /\$40\.00/.test(box) && !/deposit about/.test(box) && /shipping can be combined/.test(box), box);
     assert(await page.isVisible('#gift-card'), 'gift card');
     await page.check('#gift-on');
     await page.fill('#gift-name', 'Grandma');
@@ -3036,7 +3036,7 @@ const STATES = {
     await page.evaluate(leadIn);
     await page.evaluate(async () => { await loadGallery(); setTab('gallery'); openWork('g1'); });
     await page.waitForSelector('#buy-bar');
-    assert(/Create Order and Send Deposit/.test(await page.textContent('#buy-bar-btn')) && /\$\d/.test(await page.textContent('#buy-bar')), 'bottom bar with price and the main button');
+    assert(/Create Order/.test(await page.textContent('#buy-bar-btn')) && /\$\d/.test(await page.textContent('#buy-bar')), 'bottom bar with price and the main button');
     assert(await page.evaluate(() => !document.querySelector('.work-desc').open && !document.querySelector('.design-parts').open), 'description and parts start folded on a phone');
     assert(await page.evaluate(() => !document.querySelector('.preorder-terms-fold').open && /first come, first served/i.test(document.querySelector('.preorder-note').textContent)), 'terms fold, the key line stays');
     await page.evaluate(() => { document.querySelector('.design-parts').open = true; });
@@ -3841,7 +3841,7 @@ const STATES = {
     const later = await open(db);
     await later.evaluate(STATES['my requests']);
     let card = await later.textContent('#order-1');
-    assert(/Your place in line is set when your deposit comes in/.test(card) && /Pay the 75% deposit, \$6.96, with Venmo/.test(card) && /Pay in full, \$9\.28/.test(card), card);
+    assert(/Your place in line is set when your payment comes in/.test(card) && !/deposit, \$/.test(card) && /Pay \$9\.28 with Venmo/.test(card), card);
     await later.close();
     const owner = await open(db);
     await owner.evaluate(asOwner('dashboard'));
@@ -3850,6 +3850,7 @@ const STATES = {
     const q1card = await owner.textContent('#order-q1');
     await owner.evaluate(showOrder('1'));
     assert(/#1 in line/.test(q1card) && /Waiting for deposit/.test(await owner.textContent('#order-1')), 'owner positions');
+    await owner.fill('#step-amount-1', '6.96');
     await owner.click('#order-1 button:has-text("Deposit received")');
     await mailChoice(owner);
     await owner.waitForTimeout(300);
@@ -3861,6 +3862,34 @@ const STATES = {
     card = await paid.textContent('#order-1');
     assert(/You're #3 in line/.test(card) && /Deposit received \(\$6.96\)/.test(card) && /Pay the rest, \$2.32/.test(card), card);
     await paid.close();
+  });
+  await check('one payment: a new order pays the print plus the shipping deposit; pickup pays only the print; the owner has one Payment received button', async () => {
+    const db = fixtures();
+    Object.assign(db.jobs['1'], { phase: 'order_received', paymentStatus: 'payment_requested', delivery: 'ship', phaseHistory: { estimate: ago(600), quote_sent: ago(60), order_received: ago(30) } });
+    db.jobs['2'] = { ...db.jobs['2'], phase: 'order_received', paymentStatus: 'payment_requested', delivery: 'pickup', phaseHistory: { estimate: ago(900), quote_sent: ago(80), order_received: ago(40) } };
+    const cust = await open(db);
+    await cust.evaluate(STATES['my requests']);
+    const ship = await cust.textContent('#order-1');
+    assert(/Pay \$24\.28 with Venmo/.test(ship) && /includes a \$15\.00 shipping deposit/i.test(ship) && !/deposit,? \$/.test(ship.replace(/shipping deposit/g, '')), ship);
+    const pick = await cust.textContent('#order-2');
+    assert(/Pay \$\d+\.\d\d with Venmo/.test(pick) && !/Pay \$24\.28/.test(pick) && /no shipping charge/i.test(pick), pick);
+    await cust.close();
+    const owner = await open(db);
+    await owner.evaluate(asOwner('dashboard'));
+    await owner.evaluate(showOrder('1'));
+    assert(await owner.isVisible('#order-1 button:has-text("Payment received")') && !(await owner.$('#order-1 button:has-text("Deposit received")')), 'one payment button for a new order');
+    assert(await owner.inputValue('#step-amount-1') === '24.28', 'the amount starts as the print plus the shipping deposit');
+    await owner.close();
+  });
+  await check('request form: ship it or pick it up, saved on the order, with the shipping deposit explained', async () => {
+    const db = fixtures();
+    const page = await open(db);
+    await page.evaluate(() => { setTab('submit'); render(); });
+    await page.waitForSelector('#delivery-choice');
+    assert(/shipping deposit/.test(await page.textContent('#delivery-choice')) && await page.isChecked('#delivery-ship'), 'ship is the start');
+    await page.check('#delivery-pickup');
+    assert(/No shipping charge/.test(await page.textContent('#delivery-choice')) && await page.evaluate(() => state.delivery === 'pickup'), 'pickup chosen');
+    await page.close();
   });
   await check('design links use the name, and match the link-preview function', async () => {
     const page = await open(fixtures(), { suffix: '?design=name-sign' });
@@ -4202,16 +4231,13 @@ const STATES = {
     assert(/approved their quote/.test(await own()), 'approval note to you');
     await page.selectOption('#practice-phase', 'order_received');
     assert(/order is confirmed/.test(await cust()), 'confirmed email');
-    await page.click('#practice-pay-deposit');
-    await page.selectOption('#practice-payment', 'deposit_received');
-    assert(/Deposit received/.test(await cust()) && /We received your deposit of \$/.test(await cust()), 'deposit email says how much was paid');
-    await page.selectOption('#practice-phase', 'final_payment_needed');
+    assert(!(await page.$('#practice-pay-deposit')), 'no deposit option any more');
     const payBtn = await page.textContent('#practice-pay-all');
-    assert(/Pay the rest and shipping deposit/.test(payBtn), payBtn);
-    const sums = await page.evaluate(() => { const o = state.practice.order; return finalPayment(o, orderSum(o), rulesFor(o)).remainder; });
-    assert(payBtn.includes(`$${sums.toFixed(2)}`) && sums > 15, `practice balance should include the $15 shipping deposit: ${payBtn}`);
-    assert(/\$1\.00 for packaging and \$14\.00 toward postage/.test(await page.textContent('.practice-side .order-action')), 'shipping deposit breakdown');
+    const sums = await page.evaluate(() => { const o = state.practice.order; return amountLeft(o, orderSum(o), rulesFor(o)); });
+    assert(payBtn.includes(`$${sums.toFixed(2)}`) && sums > 15, `practice payment should include the $15 shipping deposit: ${payBtn}`);
+    await page.click('#practice-pay-all');
     await page.selectOption('#practice-payment', 'payment_received');
+    await page.selectOption('#practice-phase', 'final_payment_needed');
     await page.selectOption('#practice-phase', 'ready_to_ship');
     await page.fill('#practice-tracking', 'USPS 9400 1111');
     await page.click('text=Save tracking and mark Shipped');

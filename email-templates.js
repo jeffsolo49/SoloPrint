@@ -29,12 +29,12 @@ const EMAIL_TEMPLATES = {
   quote: {
     label: 'Quote ready', to: 'Customer', when: 'You tap "Send quote" on a new request.',
     subject: 'Your SoloPrint quote: ${total}',
-    body: 'Hi {name},\n\nYour quote for {title} is ready.\n\n{itemsWithPrices}\n\nSpecial order roll: ${specialRoll}\n{extraCharges}\nTotal: ${total}\n{materialNote}\n\n{designTermsNote}\n{queueNote}\n\nShipping is not included in this total. It depends on where you live: with your final payment I collect a ${shippingDeposit} shipping deposit. After I mail your package, I refund the part that wasn\'t spent on packaging and postage, based on the actual cost.\n\n{howPaying}\n\nIf it looks good, tap "Looks good" here: {orderLink}\nTapping it confirms your details, and I\'ll send you the deposit request right away. Nothing is charged until you pay it. Questions? Just reply to this email.\n\n{footer}'
+    body: 'Hi {name},\n\nYour quote for {title} is ready.\n\n{itemsWithPrices}\n\nSpecial order roll: ${specialRoll}\n{extraCharges}\nTotal: ${total}\n{materialNote}\n\n{designTermsNote}\n{queueNote}\n\n{shippingNote}\n\n{howPaying}\n\n{cancelNote}\n\nIf it looks good, tap "Looks good" here: {orderLink}\nTapping it confirms your details, and I\'ll send you the payment request right away. Nothing is charged until you pay it. Questions? Just reply to this email.\n\n{footer}'
   },
   reminder: {
     label: 'Quote reminder', to: 'Customer', when: "3 days after a quote they haven't approved (sent once).",
     subject: 'Any questions about your SoloPrint quote?',
-    body: 'Hi {name},\n\nI wanted to check in on your quote for {title} (${total}). It is ready whenever you are.\n\nIf anything is holding you back, I can:\n- change the colors, or swap a part\n- answer any question about the print, the price or shipping\n- adjust the size or the quantity\n\nJust reply to this email and I will sort it out. If it looks right as it is, tap "Looks good" here: {orderLink}\n\nNo pressure: nothing is charged until you tap Looks good and pay. You can pay in full, or a deposit first and the rest later (two Venmo payments). Shipping is extra: a ${shippingDeposit} shipping deposit, partly refunded based on the real postage.\n\n{footer}'
+    body: 'Hi {name},\n\nI wanted to check in on your quote for {title} (${total}). It is ready whenever you are.\n\nIf anything is holding you back, I can:\n- change the colors, or swap a part\n- answer any question about the print, the price or shipping\n- adjust the size or the quantity\n\nJust reply to this email and I will sort it out. If it looks right as it is, tap "Looks good" here: {orderLink}\n\nNo pressure: nothing is charged until you tap Looks good and pay. You pay once, by Venmo, and only after you approve. {shippingNote}\n\n{footer}'
   },
   owner_approved: {
     label: 'Quote approved', to: 'You', when: 'The customer taps "Looks good" on their quote.',
@@ -44,7 +44,7 @@ const EMAIL_TEMPLATES = {
   confirmed: {
     label: 'Order confirmed (printing)', to: 'Customer', when: 'You tap "Confirm order" after the customer taps "Looks good" (or right away, if orders confirm themselves).',
     subject: 'Your SoloPrint order is confirmed',
-    body: 'Hi {name},\n\nGood news: your order for {title} is confirmed and queued for the printer.\n{queueNote}\n\nTotal: ${amountDue}\n{payIntro}\n\n1) Pay a ${depositDue} deposit ({depositPercent}% of the total) with Venmo now: {depositLink}\n   {secondPaymentNote}\n\n{orPay} ${amountDue}, in one Venmo payment: {venmoLink}\n\n(The links fill in the amount and a short note.)\n\nShipping is separate. When your print is done I collect a ${shippingDeposit} shipping deposit with your final payment. After I mail it, I refund the part that wasn\'t spent on packaging and postage, based on the actual cost.\n\n{footer}'
+    body: 'Hi {name},\n\nGood news: your order for {title} is confirmed and queued for the printer.\n{queueNote}\n\nTotal: ${amountDue}\n{payNote}\n{payIntro}\n\n1) Pay a ${depositDue} deposit ({depositPercent}% of the total) with Venmo now: {depositLink}\n   {secondPaymentNote}\n\n{orPay} ${amountDue}, in one Venmo payment: {venmoLink}\n\n(The link fills in the amount and a short note.)\n\n{shippingNote}\n\n{cancelNote}\n\n{footer}'
   },
   final_payment_needed: {
     label: 'Printing complete', to: 'Customer', when: 'You tap "Printing done" (not sent when they have already paid in full).',
@@ -115,6 +115,9 @@ const EMAIL_PLACEHOLDERS = {
   secondPaymentNote: 'Confirmed email: the note about the second payment (blank when there is no deposit)',
   orPay: 'Confirmed email: the start of the pay-in-full line',
   howPaying: 'Quote email: how paying works',
+  payNote: 'What the total includes (the shipping deposit), blank for pickup',
+  shippingNote: 'How shipping works: the shipping deposit and its refund, or "no shipping charge" for pickup',
+  cancelNote: 'The refund rule: full refund until printing starts',
   depositPercent: 'The deposit percent from Settings > Prices',
   depositLink: 'Venmo link with the deposit filled in',
   deposit: 'The deposit they paid (type it on the order after you get it), 0.00 if none',
@@ -204,7 +207,7 @@ const RULE_DEFAULTS = {
   printDaysMin: 1,         // order queue: days to print an existing design, at least...
   printDaysMax: 2,         // ...and at most
   customDesignDays: 7,     // order queue: extra days to design a custom order (at least)
-  depositPercent: 75,      // deposit customers can pay first, % of the total (0 = no deposit option)
+  depositPercent: 0,       // no deposit option any more: everyone pays in full (shopRules always uses 0)
   shippingFee: 15,         // shipping DEPOSIT added to the final payment ($1 packaging + the rest for postage); the unused part is refunded
   packagingFee: 1,         // $ of the shipping deposit kept for the envelope and packaging
   logoPrice: 2,            // $ per print to add the customer's company logo (a part on every product)
@@ -262,7 +265,7 @@ function cleanColorRates(raw) {
 function shopRules(settings) {
   const colorRates = {};
   ((settings && settings.colors) || []).forEach(c => { if (c && c.id) colorRates[c.id] = c.rate; });
-  return Object.assign({}, RULE_DEFAULTS, cleanRules(settings && settings.rules), { colorRates: cleanColorRates(colorRates) });
+  return Object.assign({}, RULE_DEFAULTS, cleanRules(settings && settings.rules), { colorRates: cleanColorRates(colorRates), depositPercent: 0 });
 }
 // Phases before a quote is sent: "Reviewing" and "Confirming details". Prices aren't locked in yet.
 function beforeQuote(phase) { return !phase || phase === 'estimate' || phase === 'details_check'; }
@@ -435,8 +438,28 @@ function payWording(rec, rules) {
     orPay: '2) Or pay everything now,',
     howPaying: 'How paying works: you can pay in full, or pay a ' + pct + '% deposit first and the rest when your print is done. Paying in two parts means two separate Venmo payments.'
   };
-  return { payIntro: 'To get in line, pay in full (there is no deposit option):', secondPaymentNote: '', orPay: 'Pay everything now,',
-    howPaying: 'How paying works: pay in full, in one Venmo payment, once you confirm your order.' };
+  return { payIntro: 'To get in line, please pay in full with one Venmo payment.', secondPaymentNote: '', orPay: 'Pay',
+    howPaying: 'How paying works: one Venmo payment for the full price, after you approve your quote. There is no deposit.' };
+}
+// Orders made on the new request form carry `delivery` ('ship' or 'pickup') and pay everything at once, the
+// shipping deposit included (unless they will pick it up). Older orders (no `delivery`) keep how they were set up.
+function payUpFront(order) { return !!order && (order.delivery === 'ship' || order.delivery === 'pickup'); }
+// The shipping deposit in the one payment: nothing for pickup.
+function shipDue(order, rules) { return order && order.delivery === 'pickup' ? 0 : Math.max(0, Number(rules && rules.shippingFee) || 0); }
+// Wording for the quote and confirmed emails: what the payment includes, shipping, and the refund rule.
+function payExtras(rec, rules) {
+  const fee = shipDue(rec, rules), m = n => (Math.round(n * 100) / 100).toFixed(2);
+  const feeText = m(Number(rules && rules.shippingFee) || 0);
+  const refund = 'The shipping deposit is partly refunded: after I mail your package, I refund the part that wasn\'t spent on packaging and postage, based on the actual cost.';
+  let shippingNote;
+  if (rec && rec.delivery === 'pickup') shippingNote = 'You chose pickup, so there is no shipping charge.';
+  else if (payUpFront(rec)) shippingNote = 'Shipping: your payment includes a $' + fee.toFixed(2) + ' shipping deposit. ' + refund;
+  else shippingNote = 'Shipping is separate. It depends on where you live: with your final payment I collect a $' + feeText + ' shipping deposit. ' + refund;
+  return {
+    payNote: payUpFront(rec) && fee > 0 ? 'That is your print plus the $' + fee.toFixed(2) + ' shipping deposit.' : '',
+    shippingNote,
+    cancelNote: 'Changed your mind? You get a full refund until I start printing. Once printing has started, custom designs can\'t be refunded, and past-work designs may get a partial refund.'
+  };
 }
 // Pre-orders: a new design that isn't ready yet (the design's "Pre-order" box; each requested item keeps
 // `preorder`). They take a deposit and are made first come, first served, in the order deposits come in.
@@ -551,6 +574,7 @@ function queueNoteText(rec, queue, rules) {
 function depositAmount(order, total, rules) {
   const saved = Number(order && order.depositAmount);
   if (saved > 0) return saved;
+  if (payUpFront(order)) return total;
   const pct = Math.min(100, Math.max(0, Number(rules.depositPercent) || 0));
   return Math.round(total * pct) / 100;
 }
@@ -560,11 +584,16 @@ function isPaidInFull(order) { return !!order && ['payment_received', 'payment_r
 function amountLeft(order, total, rules) {
   if (isPaidInFull(order)) return 0;
   if (order.paymentStatus === 'deposit_received') return Math.max(0, Math.round((total - depositAmount(order, total, rules)) * 100) / 100);
+  if (payUpFront(order)) return Math.round((total + shipDue(order, rules)) * 100) / 100;
   return total;
 }
 
 // Final payment: total minus any deposit already paid, plus the shipping deposit.
 function finalPayment(order, total, rules) {
+  if (payUpFront(order) && !(order && order.paymentStatus === 'deposit_received')) {
+    const f = shipDue(order, rules);
+    return { deposit: 0, fee: f, remainder: isPaidInFull(order) ? 0 : Math.round((total + f) * 100) / 100 };
+  }
   const dep = order && order.paymentStatus === 'deposit_received' ? depositAmount(order, total, rules) : 0;
   const fee = Number(rules && rules.shippingFee) || 0;
   return { deposit: dep, fee, remainder: Math.round((Math.max(0, total - dep) + fee) * 100) / 100 };

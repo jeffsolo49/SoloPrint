@@ -1853,3 +1853,6 @@ html.jump-on .main:not(.owner-main) { scroll-margin-top: 76px; }
 .lib-parts { margin: 4px 0 0; padding-left: 20px; font-size: 13px; color: var(--muted); }
 .lib-design { padding: 10px 0; border-top: 1px solid var(--border); }
 .lib-parts-row td { font-size: 13px; color: var(--muted); }
+
+.delivery-choice { border: 0; margin: 0 0 12px; padding: 0; }
+.delivery-choice legend { font-weight: 700; margin-bottom: 6px; padding: 0; }
