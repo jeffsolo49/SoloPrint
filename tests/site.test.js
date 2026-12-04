@@ -1076,9 +1076,9 @@ const STATES = {
     db.gallery.g1.data.parts = [{ id: 'p1', name: 'Body', grams: 60 }, { id: 'p2', name: 'Two drawers', grams: 20, swap: 'Drawer layout' }, { id: 'p3', name: 'One wide drawer', grams: 35, swap: 'Drawer layout' }];
     const page = await open(db, { suffix: '?design=dragon-organizer' });
     await page.waitForSelector('.design-parts');
-    assert(await page.isChecked('#design-add-1') && !(await page.isChecked('#design-add-2')), 'the first choice is picked to start');
-    await page.check('#design-add-2');
-    assert(!(await page.isChecked('#design-add-1')), 'picking one drops the other');
+    assert(await page.isChecked('#design-swap-p2') && !(await page.isChecked('#design-swap-p3')), 'the first choice is picked to start');
+    await page.check('#design-swap-p3');
+    assert(!(await page.isChecked('#design-swap-p2')), 'picking one drops the other');
     await page.click('button:has-text("Request this")');
     await page.waitForSelector('#part-add-0-2');
     const it = await page.evaluate(() => state.draftItems[0]);
@@ -1425,6 +1425,18 @@ const STATES = {
     await page.evaluate(() => { saveModelLibraryEntry({ name: 'Vase', minutes: 300, grams: 150 }); deleteLibraryEntry(encodeURIComponent('name:planter')); });
     await page.waitForTimeout(1200);
     assert(db.library['name:vase'] && !db.library['name:planter'], `library is now: ${Object.keys(db.library).join(', ')}`);
+    await page.close();
+  });
+  await check('saved models list every design, with its parts, and can add the missing ones', async () => {
+    const db = fixtures();
+    db.gallery.g1.data.parts = [{ id: 'p1', name: 'Body', grams: 60 }, { id: 'p2', name: 'Lid', grams: 25, minutes: 30, optional: true }];
+    const page = await open(db);
+    await page.evaluate(asOwner('library'));
+    const txt = await page.textContent('.lib-designs');
+    assert(/Dragon Organizer/.test(txt) && /Body.*60 g/.test(txt) && /Lid.*optional add-on.*25 g/.test(txt), txt);
+    await page.click('button:has-text("missing design")');
+    await page.waitForTimeout(1200);
+    assert(db.library['name:dragon organizer'] || Object.keys(db.library).some(k => /dragon/.test(k)), Object.keys(db.library).join(', '));
     await page.close();
   });
   await check('gallery: add, hide and delete a design', async () => {
@@ -2953,7 +2965,7 @@ const STATES = {
     assert(await page.evaluate(() => state.gallery.find(x => x.id === 'g1').photos[0]) === 'https://img.test/real.png', 'the real photo is the main one');
     assert(/real/.test(await page.getAttribute('#work-main-photo img', 'src')), 'and it is the first one shown');
     const tops = await page.evaluate(() => ['#work-main-photo', '#work-price', '.work-desc'].map(s => document.querySelector(s).getBoundingClientRect().top));
-    assert(tops[0] < tops[1] && tops[1] < tops[2], 'photos, then the price and request, then the description: ' + tops);
+    assert(tops[0] < tops[2] && tops[2] < tops[1], 'photos, then the description, then the price and request: ' + tops);
     assert(await page.isVisible('#customer-photos'), 'customer photos');
     await page.evaluate(asOwner('gallery'));
     await page.waitForTimeout(300);
@@ -4030,12 +4042,12 @@ const STATES = {
     assert(await page.$eval('.reviews', e => e.scrollLeft) > start + 50, 'the arrow scrolls to more');
     await page.close();
   });
-  await check('company logo add-on: note on every design, tick box adds the logo price, saved with the request', async () => {
+  await check('company logo add-on: a part on every design, tick box adds the logo price, saved with the request', async () => {
     const db = fixtures();
     db.settings.rules = { ...(db.settings.rules || {}), logoPrice: 1.5 };
     const page = await open(db, { suffix: '?design=dragon-organizer' });
-    await page.waitForSelector('#logo-offer');
-    assert(/company logo/i.test(await page.textContent('#logo-offer')) && /\$1\.50/.test(await page.textContent('#logo-offer')), await page.textContent('#logo-offer'));
+    await page.waitForSelector('#logo-part');
+    assert(/company logo/i.test(await page.textContent('#logo-part')) && /\$1\.50/.test(await page.textContent('#logo-part')), await page.textContent('#logo-part'));
     const shown = async () => parseFloat((await page.textContent('#work-price .gallery-price')).match(/\$([\d.]+)/)[1]);
     const plain = await shown();
     await page.check('#design-logo');

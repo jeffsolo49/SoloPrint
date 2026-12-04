@@ -160,7 +160,11 @@ The nudge: `joinHint` on the request form (their `state.batches` history: `singl
 
 ## Parts that replace each other
 
-A part with `swap` (owner form "Replaces other parts", e.g. "Drawer layout") is forced `optional`; parts sharing a swap name are alternatives and exactly one is `include`d (`swapDefaults` at the top of `applyPartColors` makes the first one the start; `swapPick` on a change). Customers see round buttons instead of tick boxes on the design page (`swapChosen`, `setDesignAddOn`), the request form (`setPartIncluded`) and the owner's edit form (`oePartInclude`); grams, time, price, colors and emails follow the one included, as for any optional part.
+A part with `swap` (owner form "Replaces other parts", e.g. "Drawer layout") is forced `optional`; parts sharing a swap name are alternatives and exactly one is `include`d (`swapDefaults` at the top of `applyPartColors` makes the first one the start; `swapPick` on a change). Customers pick on the design page in the color picker area (`renderSwapPicker`, inside `versionEditionPickers`; `swapChosen`, `setDesignAddOn`), and on the request form (`setPartIncluded`) and the owner's edit form (`oePartInclude`) with round buttons; the Parts list only mentions that a part is a choice; grams, time, price, colors and emails follow the one included, as for any optional part.
+
+## Design page order, company logo part
+
+The design page (`renderWorkDetail`) runs: photos, description, size, color picker (`renderColorIdeas`, with version/edition/choice pickers), Parts, the buy card with the price and request button, then videos, customer photos and reviews. The company logo is no longer its own section: it is an optional part in the Parts card on every design (`#logo-part`, `setDesignLogo`; switch `logoAddOn` in Show / hide) at rule `logoPrice` (default $2.00, editable in Settings > Prices).
 
 ## Accessories (part of ordering the main design)
 
@@ -368,3 +372,7 @@ Pre-orders take the same deposit as every order (rule `depositPercent`): `orderR
 ## Hidden price add, sales and discounts
 
 The owner's editable flat fee is `baseFee` (Settings > Prices, "Flat fee added to every print"); there is no secret extra cost. `minPrice` (floor on a calculated print, "Flat fee and lowest price") lives in `printPrice` (shared) and `RATE_KEYS`, so sent quotes keep it (older quotes get 0 in `orderRules`). Grams, minutes and stock stay real; fixed/set/own prices skip them. Each design can also have its own flat fee (`flatFee` on the gallery row, owner form "Flat fee for this design only", `flatFeeSum` hint) that is added to `baseFee`: items carry it as `designFee` (`galleryItemFields`, re-read from the gallery at quote time by `ownerDesignFee`, so customers can't forge it); `printPrice` adds it in the calculated branch only. Customers never see a breakdown. Sales: `settings.sales` ([{ id, name, kind 'percent'|'amount', value, designs [], starts, ends, live }], `cleanSettings`, switch `sales`), owner fold "Sales and discounts" on Designs (`renderSalesOwner`, `addSale`, `toggleSale`, `removeSale`). A running sale gives a design's requested items `salePct/saleOff/saleName` (`saleFieldsFor`, via `galleryItemFields`) and `saleAdjust` (in `printPrice`; never applied to the owner's typed `ownerPrice`) takes it off; `renderSaleSticker` shows the shiny sticker on gallery cards and the design page.
+
+## Saved Models: your designs and part breakdown
+
+Owner > Designs > Calculator & Models, "Saved Models" page (`renderOwnerLibraryPage`): the card "Your designs" (`renderLibraryDesigns`) lists every design from the Designs page with its time and weight and, when the design has parts, a breakdown per part (`designPartsBreakdown`: name, optional, grams, minutes). "Add N missing designs to Saved Models" (`addDesignsToLibrary`) saves each design that has a time and weight and no saved model of that name. Saved rows also show the parts of a design with the same name. Breakdowns are read live from the gallery, never copied into the library.

@@ -1849,3 +1849,7 @@ html.jump-on .main:not(.owner-main) { scroll-margin-top: 76px; }
 .quick-hit { display: flex; width: 100%; justify-content: space-between; gap: 12px; align-items: center; text-align: left; min-height: 44px; padding: 8px 12px; background: none; border: 0; cursor: pointer; font: inherit; color: var(--text); }
 .quick-hit span { font-size: 13px; color: var(--muted); }
 .quick-hit:hover, .quick-hit:focus-visible { background: var(--surface2); }
+
+.lib-parts { margin: 4px 0 0; padding-left: 20px; font-size: 13px; color: var(--muted); }
+.lib-design { padding: 10px 0; border-top: 1px solid var(--border); }
+.lib-parts-row td { font-size: 13px; color: var(--muted); }
