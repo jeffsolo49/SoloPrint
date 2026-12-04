@@ -2408,7 +2408,7 @@ const OWNER_WIKI = [
   { id: 'design-parts', area: 'Designs', title: 'Parts, add-ons and each part\'s color', keys: 'parts optional add-on stand price minutes default color',
     steps: ['In a design, add each part with its grams and starting color.', 'Tick "Optional add-on" for extras customers can choose (like a stand). Give it a price (for set-price designs) and extra print time.', 'Customers tick add-ons on the design page and pick a color per part.'], go: ['gallery'] },
   { id: 'color-map', area: 'Designs', title: 'Color ideas photo: show the design in any colors', keys: 'color ideas photo picture areas recolor background not a part join',
-    steps: ['In a design, under "Color ideas photo", tap "Upload picture" (a picture where each part is a different solid color works best).', 'For each found area, pick which part it is. Leave the background and shadows as "Not a part". A red warning means an area looks like the background.', 'Use Join to put areas of one part together, or "Areas not split right?" to find fewer or more areas.', 'Add color ideas with "+ Add a color idea", "Re-use color ideas from another design" (copies its ideas, matching part names), "Make 10 color ideas for me" (named schemes from your colors, one color per group, respecting Limit colors) or "Paste several color ideas at once" (Name, color, color per line).'], go: ['gallery'] },
+    steps: ['In a design, under "Color ideas photo", tap "Upload picture" (a picture where each part is a different solid color works best).', 'No picture yet? Open "Make the picture from 3D files (STL or 3MF)", choose one STL per part or a 3MF, switch off any part you want kept private (a clip, a mechanism), move the Detail slider left to simplify small features, and tap "Use these pictures". The files are read on your device only and are never uploaded; parts and areas are matched for you.', 'For each found area, pick which part it is. Leave the background and shadows as "Not a part". A red warning means an area looks like the background.', 'Use Join to put areas of one part together, or "Areas not split right?" to find fewer or more areas.', 'Add color ideas with "+ Add a color idea", "Re-use color ideas from another design" (copies its ideas, matching part names), "Make 10 color ideas for me" (named schemes from your colors, one color per group, respecting Limit colors) or "Paste several color ideas at once" (Name, color, color per line).'], go: ['gallery'] },
   { id: 'color-inbox', area: 'Designs', title: 'Color ideas customers send in', keys: 'color idea submitted inbox publish dismiss rename suggestion',
     steps: ['New ideas show on the bell. Tap one, or open Designs.', 'In "Color ideas people sent in", change the name if you like, then "Publish for everyone" or "Dismiss".'], go: ['gallery'] },
   { id: 'calculator', area: 'Designs', title: 'Price calculator, saved models and comparing links', keys: 'calculator models saved library compare several links makerworld price check',
@@ -4066,6 +4066,7 @@ async function paintColorPreviews() {
     cv.classList.add('cm-ready');
   }
   checkCmBackground();
+  cm3dPaint();
 }
 // Owner's color-map form: an area that runs along most of the picture's edge is almost surely the background.
 // Set to a part, every color change (and "Reverse colors") would repaint the background instead of the print.
@@ -4549,6 +4550,7 @@ function renderColorMapForm(f) {
       <input type="file" accept="image/*" id="cm-upload" onchange="uploadColorMapPhoto(this.files[0]); this.value='';" style="display:none;" /></label>
     ${m ? '<button type="button" class="btn-sm danger" onclick="state.galleryForm.colorMap = null; state.cmJoin = []; render();">Remove picture</button>' : ''}
     <span class="field-help" id="cm-status" role="status"></span>
+    ${renderCm3d()}
     ${m ? `<img class="cm-photo cm-big" src="${esc(m.photo)}" alt="The color ideas photo you uploaded" referrerpolicy="no-referrer" />` : ''}
     ${m ? `<div class="field-help">This is the <strong>front</strong> picture. A back picture can be added too: it must use the same solid color for each part. Customers then get Front / Back buttons.</div>
       <label class="btn-sm">${m.photoAlt ? 'Change back view' : 'Add back view'}<input type="file" accept="image/*" id="cm-upload-alt" onchange="uploadColorMapAltPhoto(this.files[0]); this.value='';" style="display:none;" /></label>
@@ -8177,3 +8179,409 @@ async function addSale() {
 }
 function toggleSale(id) { saveSales((state.settings.sales || []).map(x => x.id === id ? { ...x, live: x.live === false } : x)); }
 function removeSale(id) { if (confirm('Remove this sale?')) saveSales((state.settings.sales || []).filter(x => x.id !== id)); }
+
+// ── Pictures from 3D files (STL / 3MF) ───────────────────────────────────────
+// Owner mode only. The files are read in the browser and are never uploaded or saved: only the finished
+// pictures (the whole unit from the front and from the back, every part its own solid color) are saved, as the
+// design's colorMap. Parts switched off are left out of the drawing completely, and the Detail slider melts
+// small features (clips, mechanisms) into simple shapes, so the customer picture is an illustration.
+// Because the site draws each part in a color it picked itself, it already knows which area is which part.
+let CM3D = null;   // { formId, parts: [{ uid, name, tris: Float32Array (9 numbers per triangle), show, size }], detail, turn, style, up }
+const CM3D_MAX_PARTS = 12, CM3D_OUTLINE = '#1a1a1a', cm3dCache = new Map();
+let cm3dUid = 0, cm3dTimer = 0;
+
+// Binary or text STL -> Float32Array of triangles (9 numbers each), or null.
+function cm3dParseStl(buf) {
+  const bytes = new Uint8Array(buf);
+  if (bytes.length >= 84) {
+    const dv = new DataView(buf), n = dv.getUint32(80, true);
+    if (84 + n * 50 === bytes.length && n > 0) {
+      const out = new Float32Array(n * 9);
+      for (let t = 0; t < n; t++) { const o = 84 + t * 50 + 12; for (let k = 0; k < 9; k++) out[t * 9 + k] = dv.getFloat32(o + k * 4, true); }
+      return out;
+    }
+  }
+  const text = new TextDecoder().decode(bytes), nums = [], re = /vertex\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)/g;
+  let m;
+  while ((m = re.exec(text))) nums.push(+m[1], +m[2], +m[3]);
+  return nums.length >= 9 && nums.length % 9 === 0 && nums.every(Number.isFinite) ? Float32Array.from(nums) : null;
+}
+
+// The few files we need from a .3mf (a zip): name -> a function that returns its bytes.
+function cm3dUnzip(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf), files = new Map();
+  let e = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65600); i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error('not a zip');
+  const count = dv.getUint16(e + 10, true);
+  let p = dv.getUint32(e + 16, true);
+  for (let k = 0; k < count; k++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nlen = dv.getUint16(p + 28, true), elen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nlen));
+    const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true), raw = u8.subarray(start, start + csize);
+    if (/\.model$/i.test(name)) files.set(name.replace(/^\//, ''), async () => method === 0 ? raw : new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()));
+    p += 46 + nlen + elen + clen;
+  }
+  return files;
+}
+function cm3dMatrix(s) {
+  const a = String(s || '').trim().split(/\s+/).map(Number);
+  return a.length === 12 && a.every(Number.isFinite) ? a : [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
+}
+// Apply `a` first, then `b` (3MF writes row vectors: x' = x*m0 + y*m3 + z*m6 + m9).
+function cm3dCompose(a, b) {
+  const big = m => [[m[0], m[1], m[2], 0], [m[3], m[4], m[5], 0], [m[6], m[7], m[8], 0], [m[9], m[10], m[11], 1]], A = big(a), B = big(b), r = [];
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) r.push(A[i][0] * B[0][j] + A[i][1] * B[1][j] + A[i][2] * B[2][j] + A[i][3] * B[3][j]);
+  return r;
+}
+// A .3mf -> [{ name, tris }] (every item on the plate, components merged into one part).
+async function cm3dParse3mf(buf) {
+  const files = cm3dUnzip(buf), docs = {};
+  for (const [name, get] of files) docs[name] = new DOMParser().parseFromString(new TextDecoder().decode(await get()), 'application/xml');
+  const objects = new Map();
+  for (const [path, doc] of Object.entries(docs)) for (const o of doc.getElementsByTagName('object')) {
+    const key = path + '|' + o.getAttribute('id'), name = o.getAttribute('name') || '', mesh = o.getElementsByTagName('mesh')[0];
+    if (mesh) {
+      const vs = mesh.getElementsByTagName('vertex'), ts = mesh.getElementsByTagName('triangle'), v = new Float32Array(vs.length * 3), t = new Uint32Array(ts.length * 3);
+      for (let i = 0; i < vs.length; i++) { v[i * 3] = +vs[i].getAttribute('x'); v[i * 3 + 1] = +vs[i].getAttribute('y'); v[i * 3 + 2] = +vs[i].getAttribute('z'); }
+      for (let i = 0; i < ts.length; i++) { t[i * 3] = +ts[i].getAttribute('v1'); t[i * 3 + 1] = +ts[i].getAttribute('v2'); t[i * 3 + 2] = +ts[i].getAttribute('v3'); }
+      objects.set(key, { name, v, t });
+    } else {
+      objects.set(key, { name, comps: [...o.getElementsByTagName('component')].map(c => ({ path: (c.getAttribute('p:path') || path).replace(/^\//, ''), id: c.getAttribute('objectid'), m: cm3dMatrix(c.getAttribute('transform')) })) });
+    }
+  }
+  const emit = (key, m, out, depth) => {
+    const o = objects.get(key);
+    if (!o || depth > 8) return;
+    if (o.t) {
+      const p = (i, k) => { const x = o.v[i * 3], y = o.v[i * 3 + 1], z = o.v[i * 3 + 2]; return m[k] * x + m[k + 3] * y + m[k + 6] * z + m[k + 9]; };
+      for (let t = 0; t < o.t.length; t += 3) for (let c = 0; c < 3; c++) for (let k = 0; k < 3; k++) out.push(p(o.t[t + c], k));
+    } else (o.comps || []).forEach(c => emit(c.path + '|' + c.id, cm3dCompose(c.m, m), out, depth + 1));
+  };
+  const parts = [];
+  const main = Object.keys(docs).find(n => docs[n].getElementsByTagName('item').length) || '';
+  const items = main ? [...docs[main].getElementsByTagName('item')] : [];
+  const list = items.length ? items.map(it => ({ key: main + '|' + it.getAttribute('objectid'), m: cm3dMatrix(it.getAttribute('transform')) }))
+    : [...objects.keys()].filter(k => objects.get(k).t).map(k => ({ key: k, m: cm3dMatrix('') }));
+  list.forEach((it, n) => {
+    const out = [];
+    emit(it.key, it.m, out, 0);
+    if (out.length >= 9) parts.push({ name: (objects.get(it.key) || {}).name || `Part ${n + 1}`, tris: Float32Array.from(out) });
+  });
+  return parts;
+}
+
+// Separate pieces of one mesh (triangles that share corners belong together), biggest first.
+function cm3dShells(tris) {
+  const n = tris.length / 9, q = x => Math.round(x * 1000), seen = new Map(), parent = new Int32Array(n);
+  for (let i = 0; i < n; i++) parent[i] = i;
+  const find = i => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) {
+    const key = q(tris[t * 9 + k * 3]) + ',' + q(tris[t * 9 + k * 3 + 1]) + ',' + q(tris[t * 9 + k * 3 + 2]), o = seen.get(key);
+    if (o === undefined) seen.set(key, t); else { const a = find(o), b = find(t); if (a !== b) parent[a] = b; }
+  }
+  const groups = new Map();
+  for (let t = 0; t < n; t++) { const r = find(t); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(t); }
+  return [...groups.values()].sort((a, b) => b.length - a.length).map(list => {
+    const out = new Float32Array(list.length * 9);
+    list.forEach((t, i) => out.set(tris.subarray(t * 9, t * 9 + 9), i * 9));
+    return out;
+  });
+}
+function cm3dBounds(list) {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  list.forEach(tris => { for (let i = 0; i < tris.length; i += 3) for (let k = 0; k < 3; k++) { const v = tris[i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; } });
+  return { lo, hi, diag: Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 1 };
+}
+
+// Detail 100 keeps the shape as it is; lower values merge corners that sit close together (a bigger grid each
+// step), so notches, teeth and small mechanisms melt into simple rounded shapes. -> { v, i } (indexed mesh).
+function cm3dSimplify(tris, detail, lo, diag) {
+  const cell = diag * (0.0004 + (detail >= 100 ? 0 : Math.pow(1 - detail / 100, 2) * 0.05));
+  const ids = new Map(), sum = [], cnt = [], idx = [];
+  const at = (x, y, z) => {
+    const key = Math.floor((x - lo[0]) / cell) + Math.floor((y - lo[1]) / cell) * 65536 + Math.floor((z - lo[2]) / cell) * 4294967296;
+    let i = ids.get(key);
+    if (i === undefined) { i = cnt.length; ids.set(key, i); cnt.push(0); sum.push(0, 0, 0); }
+    sum[i * 3] += x; sum[i * 3 + 1] += y; sum[i * 3 + 2] += z; cnt[i]++;
+    return i;
+  };
+  for (let t = 0; t < tris.length; t += 9) {
+    const a = at(tris[t], tris[t + 1], tris[t + 2]), b = at(tris[t + 3], tris[t + 4], tris[t + 5]), c = at(tris[t + 6], tris[t + 7], tris[t + 8]);
+    if (a !== b && b !== c && a !== c) idx.push(a, b, c);
+  }
+  const v = new Float32Array(cnt.length * 3);
+  for (let i = 0; i < cnt.length; i++) { v[i * 3] = sum[i * 3] / cnt[i]; v[i * 3 + 1] = sum[i * 3 + 1] / cnt[i]; v[i * 3 + 2] = sum[i * 3 + 2] / cnt[i]; }
+  return { v, i: Uint32Array.from(idx) };
+}
+// A shading normal for each triangle corner: neighbors that bend away less than ~40 degrees are averaged
+// (smooth curves), sharper edges stay crisp. -> Float32Array, 9 numbers per triangle.
+function cm3dCorners(mesh) {
+  const { v, i } = mesh, nt = i.length / 3, fn = new Float32Array(nt * 3), fa = new Float32Array(nt * 3), start = new Uint32Array(v.length / 3 + 1);
+  for (let t = 0; t < nt; t++) {
+    const a = i[t * 3] * 3, b = i[t * 3 + 1] * 3, c = i[t * 3 + 2] * 3;
+    const ux = v[b] - v[a], uy = v[b + 1] - v[a + 1], uz = v[b + 2] - v[a + 2], wx = v[c] - v[a], wy = v[c + 1] - v[a + 1], wz = v[c + 2] - v[a + 2];
+    const x = uy * wz - uz * wy, y = uz * wx - ux * wz, z = ux * wy - uy * wx, l = Math.hypot(x, y, z) || 1;
+    fa[t * 3] = x; fa[t * 3 + 1] = y; fa[t * 3 + 2] = z; fn[t * 3] = x / l; fn[t * 3 + 1] = y / l; fn[t * 3 + 2] = z / l;
+    for (let k = 0; k < 3; k++) start[i[t * 3 + k] + 1]++;
+  }
+  for (let k = 0; k < start.length - 1; k++) start[k + 1] += start[k];
+  const fill = start.slice(0, -1), list = new Uint32Array(nt * 3);
+  for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) list[fill[i[t * 3 + k]]++] = t;
+  const out = new Float32Array(nt * 9);
+  for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) {
+    const vi = i[t * 3 + k];
+    let x = 0, y = 0, z = 0;
+    for (let s = start[vi]; s < start[vi + 1]; s++) {
+      const u = list[s];
+      if (fn[t * 3] * fn[u * 3] + fn[t * 3 + 1] * fn[u * 3 + 1] + fn[t * 3 + 2] * fn[u * 3 + 2] > 0.76) { x += fa[u * 3]; y += fa[u * 3 + 1]; z += fa[u * 3 + 2]; }
+    }
+    const l = Math.hypot(x, y, z) || 1, o = t * 9 + k * 3;
+    out[o] = x / l; out[o + 1] = y / l; out[o + 2] = z / l;
+  }
+  return out;
+}
+// The solid color a part is drawn in (well spread hues, so the site can tell the parts apart exactly).
+function cm3dHex(j) { return cmHex(cmFromHsl((j * 0.61803398875) % 1, 0.85, 0.5)); }
+
+// Draws the parts ([{ mesh, corners }] in order) from one side. -> { width, height, data (RGBA), shares, centers, hexes }
+function cm3dRender(parts, o) {
+  const SS = 2, size = o.size || 420, a = (o.turn || 0) * Math.PI / 180, e = (o.tilt == null ? 25 : o.tilt) * Math.PI / 180;
+  const ca = Math.cos(a), sa = Math.sin(a), ce = Math.cos(e), se = Math.sin(e), flat = o.style === 'illustrated';
+  const proj = (x, y, z) => {
+    if (o.up === 'y') { const t = y; y = -z; z = t; }
+    const x1 = x * ca - y * sa, y1 = x * sa + y * ca;
+    return [x1, y1 * se + z * ce, y1 * ce - z * se];   // across, up, away from the camera
+  };
+  const light = (() => { const l = Math.hypot(-0.45, 0.55, -0.7); return [-0.45 / l, 0.55 / l, -0.7 / l]; })();
+  const views = parts.map(p => {
+    const n = p.mesh.v.length / 3, pv = new Float32Array(n * 3);
+    for (let k = 0; k < n; k++) { const r = proj(p.mesh.v[k * 3], p.mesh.v[k * 3 + 1], p.mesh.v[k * 3 + 2]); pv[k * 3] = r[0]; pv[k * 3 + 1] = r[1]; pv[k * 3 + 2] = r[2]; }
+    return pv;
+  });
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  views.forEach(pv => { for (let k = 0; k < pv.length; k += 3) { if (pv[k] < x0) x0 = pv[k]; if (pv[k] > x1) x1 = pv[k]; if (pv[k + 1] < y0) y0 = pv[k + 1]; if (pv[k + 1] > y1) y1 = pv[k + 1]; } });
+  const rx = (x1 - x0) || 1, ry = (y1 - y0) || 1, pad = 0.03 * size * SS, sc = (size * SS * 0.94) / Math.max(rx, ry);
+  const Wo = Math.max(2, Math.ceil(rx * sc / SS + 0.06 * size)), Ho = Math.max(2, Math.ceil(ry * sc / SS + 0.06 * size)), W = Wo * SS, H = Ho * SS;
+  const ox = (W - rx * sc) / 2, oy = (H - ry * sc) / 2;
+  const zb = new Float32Array(W * H).fill(Infinity), id = new Uint8Array(W * H).fill(255), sh = new Float32Array(W * H);
+  const shadeOf = (nx, ny, nz) => {
+    const r = proj(nx, ny, nz);
+    const f = r[2] > 0 ? -1 : 1;   // two-sided: a surface turned away is lit as if turned toward us
+    const d = Math.max(0, f * (r[0] * light[0] + r[1] * light[1] + r[2] * light[2]));
+    return 0.42 + 0.58 * d;
+  };
+  parts.forEach((p, pi) => {
+    const pv = views[pi], { i, } = p.mesh, cn = p.corners;
+    for (let t = 0; t < i.length / 3; t++) {
+      const X = [], Y = [], Z = [], S = [];
+      for (let k = 0; k < 3; k++) {
+        const vi = i[t * 3 + k] * 3;
+        X.push((pv[vi] - x0) * sc + ox); Y.push(H - ((pv[vi + 1] - y0) * sc + oy)); Z.push(pv[vi + 2]);
+        S.push(shadeOf(cn[t * 9 + k * 3], cn[t * 9 + k * 3 + 1], cn[t * 9 + k * 3 + 2]));
+      }
+      const area = (X[1] - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (Y[1] - Y[0]);
+      if (Math.abs(area) < 1e-9) continue;
+      const minX = Math.max(0, Math.floor(Math.min(X[0], X[1], X[2]))), maxX = Math.min(W - 1, Math.ceil(Math.max(X[0], X[1], X[2])));
+      const minY = Math.max(0, Math.floor(Math.min(Y[0], Y[1], Y[2]))), maxY = Math.min(H - 1, Math.ceil(Math.max(Y[0], Y[1], Y[2])));
+      for (let y = minY; y <= maxY; y++) for (let x = minX; x <= maxX; x++) {
+        const px = x + 0.5, py = y + 0.5;
+        const w0 = ((X[1] - px) * (Y[2] - py) - (X[2] - px) * (Y[1] - py)) / area;
+        const w1 = ((X[2] - px) * (Y[0] - py) - (X[0] - px) * (Y[2] - py)) / area;
+        const w2 = 1 - w0 - w1;
+        if (w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6) continue;
+        const z = w0 * Z[0] + w1 * Z[1] + w2 * Z[2], q = y * W + x;
+        if (z < zb[q]) { zb[q] = z; id[q] = pi; sh[q] = w0 * S[0] + w1 * S[1] + w2 * S[2]; }
+      }
+    }
+  });
+  const rgb = parts.map((p, j) => cmRgb(cm3dHex(j))), line = cmRgb(CM3D_OUTLINE), band = s => (s < 0.5 ? 0.55 : s < 0.68 ? 0.7 : s < 0.84 ? 0.86 : 1);
+  const edge = new Uint8Array(W * H);
+  if (flat) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const q = y * W + x;
+    if (id[q] === 255) continue;
+    if ((x >= 2 && id[q - 2] !== id[q]) || (x < W - 2 && id[q + 2] !== id[q]) || (y >= 2 && id[q - 2 * W] !== id[q]) || (y < H - 2 && id[q + 2 * W] !== id[q])) edge[q] = 1;
+  }
+  const data = new Uint8ClampedArray(Wo * Ho * 4), shares = new Array(parts.length).fill(0), sx = new Float64Array(parts.length), sy = new Float64Array(parts.length);
+  let covered = 0, hasLine = 0;
+  for (let y = 0; y < Ho; y++) for (let x = 0; x < Wo; x++) {
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let dy = 0; dy < SS; dy++) for (let dx = 0; dx < SS; dx++) {
+      const q = (y * SS + dy) * W + x * SS + dx, pi = id[q];
+      if (pi === 255) continue;
+      n++; covered++;
+      if (edge[q]) { r += line[0]; g += line[1]; b += line[2]; hasLine++; }
+      else { const s = flat ? band(sh[q]) : sh[q]; r += rgb[pi][0] * s; g += rgb[pi][1] * s; b += rgb[pi][2] * s; shares[pi]++; sx[pi] += x * SS + dx; sy[pi] += y * SS + dy; }
+    }
+    const o2 = (y * Wo + x) * 4;
+    if (n) { data[o2] = r / n; data[o2 + 1] = g / n; data[o2 + 2] = b / n; data[o2 + 3] = 255 * n / (SS * SS); }
+  }
+  const total = covered || 1;
+  return {
+    width: Wo, height: Ho, data, hexes: parts.map((p, j) => cm3dHex(j)),
+    shares: shares.map(n => Math.round(n / total * 1000) / 1000), lineShare: Math.round(hasLine / total * 1000) / 1000,
+    centers: shares.map((n, j) => (n ? [sx[j] / n / SS, sy[j] / n / SS] : null))
+  };
+}
+
+// ── The owner's panel ──
+function cm3dFormOk() { const f = state.galleryForm; if (CM3D && (!f || CM3D.formId !== f.id)) CM3D = null; return CM3D; }
+function cm3dVisible() { return CM3D ? CM3D.parts.filter(p => p.show).slice(0, CM3D_MAX_PARTS) : []; }
+function cm3dDraw(size, turn) {
+  const all = CM3D.parts.map(p => p.tris), { lo, diag } = cm3dBounds(all), vis = cm3dVisible();
+  const parts = vis.map(p => {
+    const key = `${p.uid}|${CM3D.detail}`;
+    if (!cm3dCache.has(key)) { const mesh = cm3dSimplify(p.tris, CM3D.detail, lo, diag); cm3dCache.set(key, { mesh, corners: cm3dCorners(mesh) }); }
+    return cm3dCache.get(key);
+  });
+  return cm3dRender(parts, { size, turn, up: CM3D.up, style: CM3D.style });
+}
+function renderCm3d() {
+  cm3dFormOk();
+  const vis = cm3dVisible(), many = CM3D && CM3D.parts.filter(p => p.show).length > CM3D_MAX_PARTS;
+  return `<details class="cm-3d" id="cm-3d" ${CM3D ? 'open' : ''}><summary>Make the picture from 3D files (STL or 3MF)</summary>
+    <div class="field-help">Pick one STL file per part (the file name becomes the part name) or one 3MF. The site draws the whole unit from the front and the back, each part in its own color, and matches every area to its part for you. <strong>Your files are read on this device only. They are never uploaded or saved: only the finished pictures are.</strong></div>
+    <label class="btn-sm">Choose STL or 3MF files<input type="file" id="cm3d-files" accept=".stl,.3mf" multiple onchange="cm3dChosen(this.files); this.value='';" style="display:none;" /></label>
+    <span class="field-help" id="cm3d-status" role="status"></span>
+    ${CM3D ? `
+      <div class="cm3d-parts">${CM3D.parts.map((p, n) => {
+        const j = vis.indexOf(p);
+        return `<div class="cm3d-part"><span class="swatch" style="background:${j >= 0 ? esc(cm3dHex(j)) : '#c8c8c8'}" aria-hidden="true"></span>
+          <input type="text" id="cm3d-name-${n}" value="${esc(p.name)}" maxlength="80" aria-label="Part ${n + 1} name" oninput="CM3D.parts[${n}].name = this.value" />
+          <label class="special-order-check"><input type="checkbox" id="cm3d-show-${n}" ${p.show ? 'checked' : ''} onchange="cm3dShow(${n}, this.checked)" /> Show in the picture</label>
+          <span class="field-help">${esc(p.size.map(x => Math.round(x * 10) / 10).join(' x '))}</span>
+          <button type="button" class="btn-sm" id="cm3d-split-${n}" onclick="cm3dSplit(${n})">Split into pieces</button>
+          <button type="button" class="btn-sm danger" id="cm3d-remove-${n}" onclick="cm3dRemove(${n})">Remove</button></div>`;
+      }).join('')}</div>
+      ${many ? `<div class="alert error" style="display:block;">Only the first ${CM3D_MAX_PARTS} parts that are switched on are drawn. Switch some off, or join pieces into one file.</div>` : ''}
+      <div class="field"><label for="cm3d-detail">Detail: <span id="cm3d-detail-val">${CM3D.detail}</span></label>
+        <input type="range" id="cm3d-detail" min="0" max="100" value="${CM3D.detail}" oninput="cm3dSet('detail', this.value)" />
+        <div class="field-help">Move left to simplify: small clips, teeth and mechanisms melt into plain shapes. Move right for the exact shape.</div></div>
+      <div class="field"><label for="cm3d-turn">Turn the model: <span id="cm3d-turn-val">${CM3D.turn}</span> degrees</label>
+        <input type="range" id="cm3d-turn" min="0" max="359" value="${CM3D.turn}" oninput="cm3dSet('turn', this.value)" />
+        <div class="field-help">The back picture is drawn from the opposite side.</div></div>
+      <div class="field cm3d-row"><label for="cm3d-style">Style</label>
+        <select id="cm3d-style" onchange="cm3dSet('style', this.value)"><option value="illustrated" ${CM3D.style === 'illustrated' ? 'selected' : ''}>Illustration (flat shading, outlines)</option><option value="smooth" ${CM3D.style === 'smooth' ? 'selected' : ''}>Smooth shading</option></select>
+        <label for="cm3d-up">Which way is up?</label>
+        <select id="cm3d-up" onchange="cm3dSet('up', this.value)"><option value="z" ${CM3D.up === 'z' ? 'selected' : ''}>Z (most slicers)</option><option value="y" ${CM3D.up === 'y' ? 'selected' : ''}>Y</option></select></div>
+      <div class="cm3d-preview"><div><canvas id="cm3d-front" class="cm3d-prev" role="img" aria-label="Front view preview"></canvas><div class="field-help">Front</div></div>
+        <div><canvas id="cm3d-back" class="cm3d-prev" role="img" aria-label="Back view preview"></canvas><div class="field-help">Back</div></div></div>
+      <ul class="cm-live-legend" id="cm3d-legend">${vis.map((p, j) => `<li><span class="swatch" style="background:${esc(cm3dHex(j))}" aria-hidden="true"></span>${j + 1}. ${esc(p.name)}</li>`).join('')}</ul>
+      <div class="field-help">Parts switched off are left out of both pictures completely. Anything you want to keep private: switch it off.</div>
+      <button type="button" class="btn-primary" id="cm3d-use" onclick="cm3dUse()" ${vis.length ? '' : 'disabled'}>Use these pictures</button>
+      <button type="button" class="btn-sm" id="cm3d-dims" onclick="cm3dFillSize()">Use the model's size in "Size and material"</button>
+      <button type="button" class="btn-sm danger" id="cm3d-clear" onclick="cm3dClear()">Clear the files</button>
+    ` : ''}
+  </details>`;
+}
+function cm3dSay(t) { const s = document.getElementById('cm3d-status'); if (s) s.textContent = t; }
+async function cm3dChosen(files) {
+  const f = state.galleryForm;
+  if (!f || !files || !files.length) return;
+  if (!CM3D || CM3D.formId !== f.id) { CM3D = { formId: f.id, parts: [], detail: 55, turn: 30, style: 'illustrated', up: 'z' }; cm3dCache.clear(); }
+  cm3dSay('Reading the files...');
+  const bad = [];
+  for (const file of Array.from(files)) {
+    try {
+      if (file.size > 250 * 1024 * 1024) throw new Error('big');
+      const buf = await file.arrayBuffer(), list = /\.3mf$/i.test(file.name) ? await cm3dParse3mf(buf) : [{ name: file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || 'Part', tris: cm3dParseStl(buf) }];
+      const ok = list.filter(x => x.tris && x.tris.length >= 9);
+      if (!ok.length) throw new Error('empty');
+      ok.forEach(x => { if (CM3D.parts.length < 20) { const b = cm3dBounds([x.tris]); CM3D.parts.push({ uid: ++cm3dUid, name: x.name, tris: x.tris, show: true, size: [b.hi[0] - b.lo[0], b.hi[1] - b.lo[1], b.hi[2] - b.lo[2]] }); } });
+    } catch (e) { bad.push(file.name); }
+  }
+  render();
+  cm3dSay(bad.length ? `Couldn't read: ${bad.join(', ')}. Use binary or text STL files, or a 3MF.` : `Added ${CM3D.parts.length} part${CM3D.parts.length === 1 ? '' : 's'}. Switch off anything you don't want in the picture.`);
+}
+function cm3dShow(n, on) { if (CM3D && CM3D.parts[n]) { CM3D.parts[n].show = !!on; render(); document.getElementById(`cm3d-show-${n}`)?.focus(); } }
+function cm3dRemove(n) { if (!CM3D) return; CM3D.parts.splice(n, 1); if (!CM3D.parts.length) CM3D = null; render(); }
+function cm3dClear() { CM3D = null; cm3dCache.clear(); render(); }
+function cm3dSplit(n) {
+  const p = CM3D && CM3D.parts[n];
+  if (!p) return;
+  const shells = cm3dShells(p.tris);
+  if (shells.length < 2) { cm3dSay(`"${p.name}" is one solid piece, so there is nothing to split.`); return; }
+  const made = shells.slice(0, 20).map((tris, k) => { const b = cm3dBounds([tris]); return { uid: ++cm3dUid, name: `${p.name} ${k + 1}`, tris, show: true, size: [b.hi[0] - b.lo[0], b.hi[1] - b.lo[1], b.hi[2] - b.lo[2]] }; });
+  CM3D.parts.splice(n, 1, ...made);
+  render();
+  cm3dSay(`Split "${p.name}" into ${made.length} pieces. Rename them, and switch off any you don't want shown.`);
+}
+function cm3dSet(key, val) {
+  if (!CM3D) return;
+  CM3D[key] = key === 'detail' || key === 'turn' ? Number(val) : String(val);
+  const s = document.getElementById(`cm3d-${key}-val`);
+  if (s) s.textContent = CM3D[key];
+  cm3dSchedule();
+}
+function cm3dSchedule() { clearTimeout(cm3dTimer); cm3dTimer = setTimeout(cm3dPaint, 140); }
+// The two live previews, with each part's number written on it (numbers are only on the preview, never saved).
+function cm3dPaint() {
+  const fc = document.getElementById('cm3d-front'), bc = document.getElementById('cm3d-back');
+  if (!CM3D || !fc || !bc) return;
+  if (!cm3dVisible().length) { [fc, bc].forEach(c => c.getContext('2d').clearRect(0, 0, c.width, c.height)); return; }
+  [[fc, CM3D.turn], [bc, CM3D.turn + 180]].forEach(([c, turn]) => {
+    const r = cm3dDraw(420, turn);
+    c.width = r.width; c.height = r.height;
+    const ctx = c.getContext('2d');
+    ctx.putImageData(new ImageData(r.data, r.width, r.height), 0, 0);
+    ctx.font = `bold ${Math.max(12, Math.round(r.width / 22))}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    r.centers.forEach((p, j) => {
+      if (!p) return;
+      const t = String(j + 1), w = ctx.measureText(t).width + 10;
+      ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillRect(p[0] - w / 2, p[1] - 11, w, 22);
+      ctx.fillStyle = '#111'; ctx.fillText(t, p[0], p[1]);
+    });
+    c.dataset.drawn = '1';
+  });
+}
+function cm3dFillSize() {
+  const f = state.galleryForm;
+  if (!f || !CM3D) return;
+  const b = cm3dBounds(CM3D.parts.map(p => p.tris)), d = [b.hi[0] - b.lo[0], b.hi[1] - b.lo[1], b.hi[2] - b.lo[2]].map(x => Math.round(x / 10 * 10) / 10);
+  const [w, deep, h] = CM3D.up === 'y' ? [d[0], d[2], d[1]] : [d[0], d[1], d[2]];
+  f.dimH = String(h); f.dimW = String(w); f.dimD = String(deep); f.dimUnit = 'cm';
+  render();
+  cm3dSay(`Size set to ${h} x ${w} x ${deep} cm (height, width, depth), assuming the files are in millimetres. Change it under "Size and material" if needed.`);
+}
+async function cm3dUse() {
+  const f = state.galleryForm, token = getOwnerToken();
+  if (!f || !CM3D) return;
+  const vis = cm3dVisible();
+  if (!vis.length) { cm3dSay('Switch on at least one part to show.'); return; }
+  if (!token) { cm3dSay('Please log in again to upload.'); return; }
+  cm3dSay('Drawing and saving the pictures...');
+  try {
+    const front = cm3dDraw(900, CM3D.turn), back = cm3dDraw(900, CM3D.turn + 180);
+    const save = async (r, tag) => {
+      const c = document.createElement('canvas'), img = new ImageData(r.data, r.width, r.height);
+      c.width = r.width; c.height = r.height; c.getContext('2d').putImageData(img, 0, 0);
+      const blob = await new Promise(res => c.toBlob(res, 'image/png'));
+      if (!blob) throw new Error('png failed');
+      const path = `${f.id}/colors-${tag}-${Date.now()}.png`;
+      await uploadStoredPhoto(path, blob, token, false, 'image/png');
+      const photo = GALLERY_PUBLIC_PREFIX + path;
+      cmImages.set(photo, Promise.resolve(img));
+      return photo;
+    };
+    const photo = await save(front, 'front'), photoAlt = await save(back, 'back');
+    // Each shown part becomes (or finds) a part of the design with the same name.
+    f.parts = f.parts || [];
+    const ids = vis.map((p, j) => {
+      const name = String(p.name || `Part ${j + 1}`).trim();
+      let part = f.parts.find(x => String(x.name || '').trim().toLowerCase() === name.toLowerCase());
+      if (!part && f.parts.length < 20) { part = { id: 'p' + Date.now().toString(36) + j, name, grams: '', photo: '' }; f.parts.push(part); }
+      return part ? part.id : '';
+    });
+    const regions = vis.map((p, j) => ({ hexes: [front.hexes[j]], share: front.shares[j], part: ids[j] }));
+    if (CM3D.style === 'illustrated' && front.lineShare > 0) regions.push({ hexes: [CM3D_OUTLINE], share: front.lineShare, part: '' });
+    state.cmJoin = [];
+    f.colorMap = { photo, photoAlt, regions, combos: (f.colorMap && f.colorMap.combos) || [] };
+    render();
+    cm3dSay(`Done: ${vis.length} part${vis.length === 1 ? '' : 's'} matched, front and back pictures added. Add color ideas, then save the design.`);
+    softNote('Pictures made from your 3D files. Remember to save.');
+  } catch (e) {
+    console.error('3D picture error:', e);
+    cm3dSay("Couldn't make or upload the pictures. Check that you're logged in and try again.");
+  }
+}
