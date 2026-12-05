@@ -12,7 +12,7 @@ Supabase for data, a Google Apps Script for emails. Read this before exploring; 
   as possible.
 - When a change is done and the checks pass, merge it to `main` and confirm it's live (they expect this).
 - Has said no to: a shipping tool, "typical prices" on the site, a QR code, a custom domain, Stripe or any
-  card payments (Venmo only, after the owner confirms an order).
+  card payments (Venmo only; customers may also pay the automated price at checkout, see "Pay at checkout").
 - Never add anything about veterans, military or "vets". (An early flyer's "vet" was misread; it means
   veterinarian, and the owner wants none of it on the site.)
 - Prices, roll rules, reminder timing, the Venmo username, the material note, "How it works" and every
@@ -70,6 +70,10 @@ deposit, printing done, payment, shipped emails; site order action; `shippingDep
 ## One payment (no deposits)
 
 Orders made on the request form carry `delivery` ('ship' | 'pickup', `renderDeliveryChoice` in the "Before you send" card, `state.delivery`, kept by `cleanBatch`); `payUpFront(order)` (shared, email-templates.js) is true for those. They pay ONE Venmo payment: `amountLeft` = total + `shipDue` (rule `shippingFee`, 0 for pickup); `depositAmount` = total; `finalPayment` = { fee: shipDue, remainder: 0 once paid }. The owner has one "Payment received" button (`renderNextStep` case 'deposit'; amount starts at `expectedPayment`). Paid in full goes straight through the old paid-in-full path (Printing done → Ready to ship with no extra email). The shipping deposit refund (postage typed with tracking) is unchanged. `shopRules` forces `depositPercent` 0 (the Settings field is gone), so `payWording` is always the pay-in-full wording; orders with no `delivery` (made earlier) keep their old way, including "Deposit received", the final payment and the shipping deposit at the end. New email variables `payNote`, `shippingNote`, `cancelNote` (`payExtras`): refund rule = full refund until printing starts; after that custom designs aren't refunded and past-work designs may get a partial refund. Pre-orders pay in full like everything else.
+
+## Pay at checkout (automated price)
+
+When a request is sent and every item has an automated price (`isBatchQuoteReady`) and it has a `delivery` choice, `submitBatch` saves `checkoutPay` { amount, at } on the order (`checkoutAmount`: `orderSum` + `shipDue`, so the print plus the shipping deposit when it ships; `cleanCheckoutPay` in `normalizeBatch`; `submit_job` needs no SQL change). Customers see "Pay $X by Venmo now" (`renderCheckoutPay`: in the sent note first, then on the order card until the owner confirms; site text `checkoutPayButton`/`checkoutPayNote`, switch `checkoutPay` in Settings > Show / hide). It is only an offer and a note: the order stays unpaid and follows the normal steps, the owner sees "Offered Venmo at checkout" on the order screen (`#checkout-owner-note`), matches it in Venmo, and refunds the difference or asks for more later. Emails: `customer_received` carries `{checkoutNote}` + `{checkoutLink}` (Code.gs `emailVars`, blank when switched off), `owner_new` has `{checkoutOwnerNote}`, quote and confirmed emails say `{paidEarlyNote}` ("if you already paid at checkout you don't need to pay again"). Not recorded as a deposit or payment on purpose: `finalPayment`/the confirmed email would then ask again.
 
 ## Color ideas: reverse, save, share
 

@@ -14,12 +14,12 @@ const EMAIL_TEMPLATES = {
   owner_new: {
     label: 'New request', to: 'You', when: 'A customer sends a request.',
     subject: 'New SoloPrint request from {customerName}',
-    body: 'Customer: {customerName}\nEmail: {customerEmail}\nSubmitted: {submitted}\nAutomated estimate: ${estimate} (review and send the quote from your dashboard)\n\n{items}\n\nOpen it in owner mode (you log in with your password): {ownerLink}'
+    body: 'Customer: {customerName}\nEmail: {customerEmail}\nSubmitted: {submitted}\nAutomated estimate: ${estimate} (review and send the quote from your dashboard)\n{checkoutOwnerNote}\n\n{items}\n\nOpen it in owner mode (you log in with your password): {ownerLink}'
   },
   customer_received: {
     label: 'Request received', to: 'Customer', when: 'Right after they send a request.',
     subject: 'We received your SoloPrint request',
-    body: "Hi {name},\n\nThanks for your request for {title}. We've received your submission and will respond promptly after reviewing it.\n\n{vacationNote}\n\n{items}\n\nAutomated estimate: ${estimate}\nAny prices shown on the site are automated estimates, not exact costs. Shipping is not included: it depends on where you live, and I work it out when your order is done. We'll email your confirmed quote once we've reviewed your request.\n\n{footer}"
+    body: "Hi {name},\n\nThanks for your request for {title}. We've received your submission and will respond promptly after reviewing it.\n\n{vacationNote}\n\n{items}\n\nAutomated estimate: ${estimate}\nAny prices shown on the site are automated estimates, not exact costs. Shipping is not included: it depends on where you live, and I work it out when your order is done. We'll email your confirmed quote once we've reviewed your request.\n\n{checkoutNote}\n{checkoutLink}\n\n{footer}"
   },
   details_check: {
     label: 'Confirm details', to: 'Customer', when: 'You tap "Confirm details" on a request. You see the email and can edit it before it sends.',
@@ -29,7 +29,7 @@ const EMAIL_TEMPLATES = {
   quote: {
     label: 'Quote ready', to: 'Customer', when: 'You tap "Send quote" on a new request.',
     subject: 'Your SoloPrint quote: ${total}',
-    body: 'Hi {name},\n\nYour quote for {title} is ready.\n\n{itemsWithPrices}\n\nSpecial order roll: ${specialRoll}\n{extraCharges}\nTotal: ${total}\n{materialNote}\n\n{designTermsNote}\n{queueNote}\n\n{shippingNote}\n\n{howPaying}\n\n{cancelNote}\n\nIf it looks good, tap "Looks good" here: {orderLink}\nTapping it confirms your details, and I\'ll send you the payment request right away. Nothing is charged until you pay it. Questions? Just reply to this email.\n\n{footer}'
+    body: 'Hi {name},\n\nYour quote for {title} is ready.\n\n{itemsWithPrices}\n\nSpecial order roll: ${specialRoll}\n{extraCharges}\nTotal: ${total}\n{materialNote}\n\n{designTermsNote}\n{queueNote}\n\n{shippingNote}\n\n{howPaying}\n{paidEarlyNote}\n\n{cancelNote}\n\nIf it looks good, tap "Looks good" here: {orderLink}\nTapping it confirms your details, and I\'ll send you the payment request right away. Nothing is charged until you pay it. Questions? Just reply to this email.\n\n{footer}'
   },
   reminder: {
     label: 'Quote reminder', to: 'Customer', when: "3 days after a quote they haven't approved (sent once).",
@@ -44,7 +44,7 @@ const EMAIL_TEMPLATES = {
   confirmed: {
     label: 'Order confirmed (printing)', to: 'Customer', when: 'You tap "Confirm order" after the customer taps "Looks good" (or right away, if orders confirm themselves).',
     subject: 'Your SoloPrint order is confirmed',
-    body: 'Hi {name},\n\nGood news: your order for {title} is confirmed and queued for the printer.\n{queueNote}\n\nTotal: ${amountDue}\n{payNote}\n{payIntro}\n\n1) Pay a ${depositDue} deposit ({depositPercent}% of the total) with Venmo now: {depositLink}\n   {secondPaymentNote}\n\n{orPay} ${amountDue}, in one Venmo payment: {venmoLink}\n\n(The link fills in the amount and a short note.)\n\n{shippingNote}\n\n{cancelNote}\n\n{footer}'
+    body: 'Hi {name},\n\nGood news: your order for {title} is confirmed and queued for the printer.\n{queueNote}\n\nTotal: ${amountDue}\n{payNote}\n{paidEarlyNote}\n{payIntro}\n\n1) Pay a ${depositDue} deposit ({depositPercent}% of the total) with Venmo now: {depositLink}\n   {secondPaymentNote}\n\n{orPay} ${amountDue}, in one Venmo payment: {venmoLink}\n\n(The link fills in the amount and a short note.)\n\n{shippingNote}\n\n{cancelNote}\n\n{footer}'
   },
   final_payment_needed: {
     label: 'Printing complete', to: 'Customer', when: 'You tap "Printing done" (not sent when they have already paid in full).',
@@ -115,6 +115,10 @@ const EMAIL_PLACEHOLDERS = {
   secondPaymentNote: 'Confirmed email: the note about the second payment (blank when there is no deposit)',
   orPay: 'Confirmed email: the start of the pay-in-full line',
   howPaying: 'Quote email: how paying works',
+  checkoutNote: 'Request-received email: the optional pay-now line (blank when there is no automated price, or the owner switched pay at checkout off)',
+  checkoutLink: 'The Venmo link for the automated total, filled in at checkout',
+  checkoutOwnerNote: 'Owner email: how much they offered to pay at checkout',
+  paidEarlyNote: 'Quote and confirmed emails: "you already paid at checkout, no need to pay again", blank when nothing was paid at checkout',
   payNote: 'What the total includes (the shipping deposit), blank for pickup',
   shippingNote: 'How shipping works: the shipping deposit and its refund, or "no shipping charge" for pickup',
   cancelNote: 'The refund rule: full refund until printing starts',
@@ -458,6 +462,9 @@ function payExtras(rec, rules) {
   return {
     payNote: payUpFront(rec) && fee > 0 ? 'That is your print plus the $' + fee.toFixed(2) + ' shipping deposit.' : '',
     shippingNote,
+    checkoutNote: rec && rec.checkoutPay && Number(rec.checkoutPay.amount) > 0 ? 'Want to get ahead? You can pay the automated total of $' + Number(rec.checkoutPay.amount).toFixed(2) + (shipDue(rec, rules) ? ' (includes the $' + shipDue(rec, rules).toFixed(2) + ' shipping deposit)' : '') + ' by Venmo now. If the final price is different, I refund the difference or ask for the rest, and you get a full refund until I start printing:' : '',
+    checkoutOwnerNote: rec && rec.checkoutPay && Number(rec.checkoutPay.amount) > 0 ? 'At checkout they were offered a Venmo payment of $' + Number(rec.checkoutPay.amount).toFixed(2) + ' for the automated price. Look for it in Venmo and match it to this request.' : '',
+    paidEarlyNote: rec && rec.checkoutPay && Number(rec.checkoutPay.amount) > 0 ? 'If you already paid $' + Number(rec.checkoutPay.amount).toFixed(2) + ' at checkout, you do not need to pay again: I match it in Venmo and refund or ask for the difference.' : '',
     cancelNote: 'Changed your mind? You get a full refund until I start printing. Once printing has started, custom designs can\'t be refunded, and past-work designs may get a partial refund.'
   };
 }

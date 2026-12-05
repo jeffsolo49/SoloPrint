@@ -3340,6 +3340,40 @@ const STATES = {
     assert(await page.locator('.tracker-step.ts-1').count() >= 1, 'order steps carry their own colors');
     await page.close();
   });
+  await check('pay at checkout: an automated price gets a Venmo request for that amount (plus the shipping deposit), saved on the order; off means none', async () => {
+    for (const on of [true, false]) {
+      const db = fixtures();
+      db.settings.features = on ? {} : { checkoutPay: false };
+      db.gallery.g1.data.minutes = 600; db.gallery.g1.data.grams = 780;
+      const page = await open(db, { width: 390, height: 844 });
+      await page.evaluate(() => setTab('gallery'));
+      await page.waitForSelector('.gallery-card');
+      await page.click('.gallery-card:has-text("Dragon Organizer") .gallery-title-link');
+      await page.waitForSelector('#work-price');
+      await page.click('#buy-bar-btn');
+      await page.waitForSelector('#client-name');
+      await page.fill('#client-name', 'Pat'); await page.fill('#client-email', 'pat@example.com');
+      await page.click('#submit-btn');
+      await requestSent(page);
+      await page.waitForSelector('#sent-note');
+      const job = Object.values(db.jobs).find(j => j.clientEmail === 'pat@example.com');
+      if (!on) {
+        assert(!job.checkoutPay && !(await page.$('#checkout-pay-sent')), 'switched off: no checkout payment');
+      } else {
+        const href = await page.getAttribute('#checkout-pay-sent a.btn-venmo', 'href');
+        const want = await page.evaluate(() => { const b = normalizeBatch(state.batches[state.batches.length - 1]); return orderSum(b) + shipDue(b, rulesFor(b)); });
+        assert(job.checkoutPay && Math.abs(job.checkoutPay.amount - want) < 0.006 && want > 15, JSON.stringify([job.checkoutPay, want]));
+        assert(/^https:\/\/venmo\.com\//.test(href) && href.includes('amount=' + job.checkoutPay.amount.toFixed(2)) && !/order/i.test(decodeURIComponent(href.split('note=')[1])), href);
+        assert(/shipping deposit/.test(await page.textContent('#checkout-pay-sent')), 'the button explains the shipping deposit');
+        assert(!(await page.$('#order-list #checkout-pay')), 'one pay button at a time');
+        await page.click('#sent-note button');
+        await page.waitForSelector('#checkout-pay');
+        assert(!(await page.$('#sent-note')), 'the sent note closes');
+      }
+      assert(!page.errors.length, page.errors.join('; '));
+      await page.close();
+    }
+  });
   await check('part photos: uploading in the edit form adds the photo and saving keeps it', async () => {
     const db = fixtures();
     const page = await open(db);

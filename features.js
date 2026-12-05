@@ -2347,8 +2347,8 @@ const OWNER_WIKI = [
     steps: ['Before the quote is sent, tap "Edit their request" on the order.', 'You can change names, items, colors and notes, set your own price per item (it beats the calculation), and "Add a charge" with your own label (the customer sees the label and amount).', 'Save. Then send the quote as usual.'] },
   { id: 'confirm', area: 'Orders', title: 'Confirm an order (and ask for the payment)', keys: 'confirm approved looks good deposit payment request auto',
     steps: ['When a customer taps "Looks good", the order normally confirms itself and asks for the full payment (the print plus the shipping deposit, if it ships).', 'To confirm each order yourself instead, tap "Let me confirm each order myself" on an order waiting for approval (or switch it in Settings > Show / hide).', 'Then the order waits in Needs me: tap "Confirm order" and check the email.'] },
-  { id: 'payments', area: 'Orders', title: 'Record a payment', keys: 'deposit received paid it all payment received venmo amount receipt shipping deposit pickup refund',
-    steps: ['New orders pay once: the print plus a shipping deposit (nothing extra for pickup). When the money shows in your Venmo, open the order.', 'Type the amount you received in "Amount in your Venmo" (it starts at the right amount).', 'Tap "Payment received". The receipt email says that amount, and their place in the print line starts.', 'After you ship, type the real postage with the tracking: the unused part of the shipping deposit is refunded by Venmo.', 'Orders made before this change still show "Deposit received" and "They paid it all".'] },
+  { id: 'payments', area: 'Orders', title: 'Record a payment', keys: 'deposit received paid it all payment received venmo amount receipt shipping deposit pickup refund checkout pay now early automated price difference',
+    steps: ['Customers whose request has an automated price can pay it by Venmo right when they send the request. The order shows "Offered Venmo at checkout". Check your Venmo: if your quote comes out higher, ask for the rest; if lower, refund the difference. Turn this off in Settings > Show / hide ("Offer a Venmo payment for the automated price").', 'New orders pay once: the print plus a shipping deposit (nothing extra for pickup). When the money shows in your Venmo, open the order.', 'Type the amount you received in "Amount in your Venmo" (it starts at the right amount).', 'Tap "Payment received". The receipt email says that amount, and their place in the print line starts.', 'After you ship, type the real postage with the tracking: the unused part of the shipping deposit is refunded by Venmo.', 'Orders made before this change still show "Deposit received" and "They paid it all".'] },
   { id: 'printing', area: 'Orders', title: 'Printing done (and the final payment request)', keys: 'printing done finished photo final payment remainder shipping deposit',
     steps: ['Add a photo of the finished print first under "Notes and photos": the customer sees it and it goes in the email.', 'Tap "Printing done". If they still owe money, they are emailed the rest plus the shipping deposit and asked for their address.', 'If they already paid in full, no payment email goes out and the order moves to Ready to ship.', 'Filament for the order comes off your stock now.'] },
   { id: 'print-anyway', area: 'Orders', title: 'Print before the deposit comes in', keys: 'print without deposit unpaid more menu',
@@ -3316,7 +3316,7 @@ const SITE_TEXT = [
   ]],
   ['Request form', [
     ['requestTitle', 'Form heading', 'New Quote Request'],
-    ['requestSub', 'Form heading, small text', "Tell me what you'd like printed. Nothing is charged until you approve a quote."],
+    ['requestSub', 'Form heading, small text', "Tell me what you'd like printed. Nothing is charged unless you choose to pay."],
     ['nameLabel', 'Name and email question', 'Your name and email'],
     ['nameHelp', 'Under name and email', 'Saved as you go, so you can finish later.'],
     ['itemsTitle', 'Items heading', 'Items to print'],
@@ -3356,6 +3356,8 @@ const SITE_TEXT = [
     ['colorIdeasNote', 'Design page: under the color ideas heading', 'This design repainted in other colors, to help you choose. Colors on a screen are close, not exact.'],
     ['colorIdeasOwn', 'Design page: button to pick your own colors', 'Pick your own'],
     ['colorIdeasRequest', 'Design page: the main order button under color ideas', 'Create Order'],
+    ['checkoutPayButton', 'Pay at checkout: the Venmo button ({amount} = the automated price)', 'Pay {amount} by Venmo now'],
+    ['checkoutPayNote', 'Pay at checkout: the small text under the button ({amount} = the automated price)', 'This is the automated price. If my quote comes out different, I refund the difference or ask for the rest. Full refund until printing starts.'],
     ['depositStepsTitle', 'Design page: heading over the order steps', 'How ordering works'],
     ['depositStep1', 'Deposit step 1', 'Tap the button, check your order, add your name and email, and send it.'],
     ['depositStep2', 'Deposit step 2', 'I look it over and send you a quote with the final price.'],
@@ -3408,7 +3410,8 @@ const FEATURE_SWITCHES = [
   ['designParts', 'Parts and a color per part on designs'],
   ['colorIdeas', 'Color ideas: design photos repainted in other colors'],
   ['logoAddOn', 'Company logo add-on (note on designs and the tick box)'],
-  ['shipCombine', 'Pop-up reminding customers you can combine shipping on more than one item']
+  ['shipCombine', 'Pop-up reminding customers you can combine shipping on more than one item'],
+  ['checkoutPay', 'Offer a Venmo payment for the automated price as soon as a request is sent (you refund or ask for more later)']
 ];
 // Site text with the logo add-on price filled in.
 function logoText(key) { return t(key).replace(/\{price\}/g, `$${(Number(currentRules().logoPrice) || 0).toFixed(2)}`); }
@@ -5318,6 +5321,7 @@ function practiceVars(order) {
     items: detailsItemsText(o), itemsWithPrices: withPrices, estimate: est ? est.toFixed(2) : '', total: total ? total.toFixed(2) : '',
     specialRoll: '', extraCharges: '', amountDue: left > 0 ? left.toFixed(2) : '', venmoLink: left > 0 ? venmoPayUrl(o, left, o.paymentStatus === 'deposit_received' ? 'balance' : 'full') : '',
     ...payWording(o, rules), ...payExtras(o, rules),
+    checkoutLink: o.checkoutPay && o.checkoutPay.amount && featureOn('checkoutPay') ? venmoPayUrl(o, o.checkoutPay.amount, 'full') : '',
     depositDue: left > 0 && o.paymentStatus !== 'deposit_received' && depositAmount(o, total || 0, rules) > 0 && depositAmount(o, total || 0, rules) < total ? depositAmount(o, total, rules).toFixed(2) : '',
     depositPercent: String(Math.round(Number(rules.depositPercent) || 0)),
     depositLink: left > 0 && o.paymentStatus !== 'deposit_received' && depositAmount(o, total || 0, rules) > 0 && depositAmount(o, total || 0, rules) < total ? venmoPayUrl(o, depositAmount(o, total, rules), 'deposit') : '',
@@ -8106,10 +8110,13 @@ function renderDesignSize(g) {
 function renderSentNote() {
   const n = state.sentNote;
   if (!n) return '';
+  const sentOrder = n.orderId && state.batches.find(b => b.id === n.orderId);
+  const payNow = sentOrder ? renderCheckoutPay(sentOrder, true) : '';
   return `<div class="alert success sent-note" id="sent-note" role="status" style="display:block;"><strong>Thank you! I've received your request for ${n.n} item${n.n === 1 ? '' : 's'}.</strong>
-    <div>I'll look it over and email a quote to ${esc(n.email)}${state.settings.about.replyTime ? ` (${esc(state.settings.about.replyTime.replace(/^I\s+/i, 'I '))})` : ''}. Nothing is charged until you tap "Looks good" on the quote. Your request is below, and you can track it here.</div>
+    <div>I'll look it over and email a quote to ${esc(n.email)}${state.settings.about.replyTime ? ` (${esc(state.settings.about.replyTime.replace(/^I\s+/i, 'I '))})` : ''}. ${payNow ? 'You can pay the automated price now, or wait for the quote: it is up to you.' : 'Nothing is charged until you tap "Looks good" on the quote.'} Your request is below, and you can track it here.</div>
+    ${payNow}
     <div class="what-next" id="what-next"><strong>What happens next</strong>
-      <ol><li>I email you a quote.</li><li>You tap "Looks good".</li><li>You pay once by Venmo${(Number(currentRules().shippingFee) || 0) > 0 ? ` (a $${(Number(currentRules().shippingFee) || 0).toFixed(2)} shipping deposit is included when it ships; the unused part is refunded)` : ''}.</li><li>I print it and ship it, and you can follow along under Your Order Status.</li></ol>
+      <ol><li>I email you a quote.</li><li>You tap "Looks good".</li><li>${payNow ? 'If you have not paid already, you' : 'You'} pay once by Venmo${(Number(currentRules().shippingFee) || 0) > 0 ? ` (a $${(Number(currentRules().shippingFee) || 0).toFixed(2)} shipping deposit is included when it ships; the unused part is refunded)` : ''}.</li><li>I print it and ship it, and you can follow along under Your Order Status.</li></ol>
       <div>Changed your mind? You get a full refund until I start printing.</div></div>
     <button type="button" class="btn-sm" onclick="state.sentNote = null; render();">Got it</button></div>`;
 }
