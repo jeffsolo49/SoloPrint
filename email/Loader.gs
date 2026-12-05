@@ -88,7 +88,7 @@ function loadCode_() {
     cache.remove('fetchFailures');
     try {
       const lib = compile_(fresh);
-      cache.put('code', fresh, CODE_CACHE_SECONDS);
+      cachePut_(cache, 'code', fresh);
       if (fresh !== savedCode_()) saveCode_(fresh);
       return (loaded_ = lib);
     } catch (err) {
@@ -105,8 +105,13 @@ function loadCode_() {
   const saved = savedCode_();
   if (!saved) throw new Error('No email code: GitHub could not be reached and there is no saved copy yet. ' + (fetchError || ''));
   const lib = compile_(saved);
-  cache.put('code', saved, CODE_CACHE_SECONDS);
+  cachePut_(cache, 'code', saved);
   return (loaded_ = lib);
+}
+
+// The cache holds about 100,000 characters per value. A longer code file still runs, it just isn't cached (the next run asks GitHub again).
+function cachePut_(cache, key, text) {
+  try { cache.put(key, text, CODE_CACHE_SECONDS); } catch (err) { /* too large for the cache */ }
 }
 
 // Turns the code text into its functions, and checks it can build a sample email before it's used.

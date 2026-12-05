@@ -1006,9 +1006,7 @@ const RULE_DEFAULTS = {
   freeColors: 2,           // colors included in a print's price
   colorFee: 2,             // $ per print with more colors than that (more color changes = more work; 0 = no charge)
   minPrice: 0,             // lowest price for one calculated print (0 = no minimum)
-  etsyFeePct: 9.5,         // Etsy takes this % of the item price (6.5% transaction + 3% payment processing)
-  etsyFeeFixed: 0.45,      // ...plus this $ per sale ($0.20 listing + $0.25 payment processing)
-  etsyEnd: 0.99,           // Etsy prices are rounded up to end in this (0.99; 0 = just round up to the cent)
+  etsyFeePct: 9.5, etsyFeeFixed: 0.45, etsyEnd: 0.99,   // Etsy price list (features.js)
   lowStockGrams: 200,      // warn when a color is down to this many grams (each color can override)
   venmo: 'Jeffrey-Sol-3'   // Venmo username for the Pay button and email link
 };
@@ -1184,21 +1182,6 @@ function printPrice(minutes, grams, colors, rules) {
   const designFee = colors && typeof colors === 'object' ? Math.max(0, Number(colors.designFee) || 0) : 0;
   const calc = rules.baseFee + designFee + Number(minutes) * rules.minuteRate + material + addOnCharge(colors, rules);
   return saleAdjust(Math.max(calc, Number(rules.minPrice) || 0), colors);
-}
-// The Etsy price that leaves you the site price after Etsy's fees: (site price + fixed fee) / (1 - fee %), rounded up to
-// end in rules.etsyEnd (.99). An add-on or variation pays no fixed fee (the main item covers it). 0 when there is no price.
-function etsyPrice(site, rules, addOn) {
-  const price = Number(site);
-  if (!(price > 0)) return 0;
-  const pct = Math.min(90, Math.max(0, Number(rules.etsyFeePct) || 0)) / 100;
-  const fixed = addOn ? 0 : Math.max(0, Number(rules.etsyFeeFixed) || 0);
-  const raw = Math.round((price + fixed) / (1 - pct) * 1e6) / 1e6, end = Number(rules.etsyEnd);
-  if (end > 0 && end < 1) {
-    let p = Math.floor(raw) + end;
-    if (p < raw - 1e-9) p += 1;
-    return Math.round(p * 100) / 100;
-  }
-  return Math.ceil(raw * 100 - 1e-9) / 100;
 }
 // What the order pays for special order rolls: the owner's amount once set, else the usual roll price
 // (nothing when every special color comes from the customer's leftover roll).
