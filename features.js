@@ -99,6 +99,21 @@ function renderRulesSettings(d) {
 // Every design's site price next to the Etsy price that keeps it after Etsy's fees (`etsyPrice`, rules etsyFeePct/etsyFeeFixed/etsyEnd).
 // Designs priced by the calculation show black/white, color and special-material rows (a color's own $/g counts), so the
 // difference between them carries over to Etsy; add-on parts get the add-on price (no second fixed fee).
+// The Etsy price that leaves you the site price after Etsy's fees: (site price + fixed fee) / (1 - fee %), rounded up to
+// end in rules.etsyEnd (.99), the site's own (not shared with the email script, whose file has a size limit). An add-on or variation pays no fixed fee (the main item covers it). 0 when there is no price.
+function etsyPrice(site, rules, addOn) {
+  const price = Number(site);
+  if (!(price > 0)) return 0;
+  const pct = Math.min(90, Math.max(0, Number(rules.etsyFeePct) || 0)) / 100;
+  const fixed = addOn ? 0 : Math.max(0, Number(rules.etsyFeeFixed) || 0);
+  const raw = Math.round((price + fixed) / (1 - pct) * 1e6) / 1e6, end = Number(rules.etsyEnd);
+  if (end > 0 && end < 1) {
+    let p = Math.floor(raw) + end;
+    if (p < raw - 1e-9) p += 1;
+    return Math.round(p * 100) / 100;
+  }
+  return Math.ceil(raw * 100 - 1e-9) / 100;
+}
 function etsyColorTiers() {
   const cs = state.settings.colors || [], isBW = c => !c.special && /^(black|white)$/i.test(String(c.name).trim());
   const tiers = [], bw = cs.find(isBW), col = cs.find(c => !c.special && !isBW(c)), sp = cs.find(c => c.special);

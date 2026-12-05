@@ -279,6 +279,7 @@ A manual review request / quote reminder also sets `reviewRequestedAt` / `remind
   markers. A test fails if the copies differ. Snippet:
   `python3 - <<'EOF'` … read both, replace between `// ── SHARED EMAIL TEMPLATES` line end and
   `// ── END SHARED EMAIL TEMPLATES` … `EOF`.
+- Keep `email/Code.gs` under 100,000 characters (`python3 -c "print(len(open('email/Code.gs',encoding='utf8').read()))"`): the Apps Script cache refuses longer values ("Argument too large: value"), which stopped new versions loading once. The newest Loader (`cachePut_`) copes, but only after the owner pastes it into Apps Script, so site-only code belongs in features.js, not in the shared email-templates.js.
 - `email/Code.gs` goes live from `main` within ~20 minutes with no review step, through the loader. Keep
   its checks green; the loader refuses a version that fails its sample email but can't catch everything.
 - Colors in settings can have their own `rate` ($/g); `shopRules` turns them into `rules.colorRates`, `partRate` uses them,
