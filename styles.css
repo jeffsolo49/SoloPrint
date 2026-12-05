@@ -1897,3 +1897,10 @@ html.jump-on .main:not(.owner-main) { scroll-margin-top: 76px; }
 .cm3d-preview { display: flex; gap: 12px; flex-wrap: wrap; margin: 10px 0; }
 .cm3d-preview > div { flex: 1; min-width: 150px; }
 .cm3d-prev { display: block; width: 100%; max-width: 360px; height: auto; border-radius: 10px; background: repeating-conic-gradient(var(--surface2) 0% 25%, var(--surface) 0% 50%) 0 0 / 16px 16px; }
+
+/* Settings > Prices: Etsy price list */
+.etsy-table-wrap { overflow-x: auto; margin: 12px 0; }
+.etsy-price-table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+.etsy-price-table th, .etsy-price-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); font-weight: normal; }
+.etsy-price-table thead th { font-weight: 600; }
+.etsy-price-table td { white-space: nowrap; }

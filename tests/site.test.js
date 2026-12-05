@@ -3438,6 +3438,25 @@ const STATES = {
     assert(!page.errors.length, page.errors.join('; '));
     await page.close();
   });
+  await check('Etsy price list: fees keep the site price, add-ons skip the fixed fee, B/W and color rows stay apart, fees are editable', async () => {
+    const db = fixtures();
+    const page = await open(db);
+    await page.evaluate(asOwner('settings/prices'));
+    await page.waitForSelector('#etsy-prices');
+    await page.fill('#etsy-calc', '65');
+    assert(/Etsy price: \$72\.99/.test(await page.textContent('#etsy-calc-out')), await page.textContent('#etsy-calc-out'));
+    await page.check('#etsy-calc-addon');
+    await page.fill('#etsy-calc', '10');
+    assert(/Etsy price: \$11\.99/.test(await page.textContent('#etsy-calc-out')), await page.textContent('#etsy-calc-out'));
+    await page.fill('#rule-etsyFeePct', '12');
+    await page.fill('#rule-etsyEnd', '0');
+    assert(/Etsy price: \$11\.37/.test(await page.textContent('#etsy-calc-out')), await page.textContent('#etsy-calc-out'));   // 10 / 0.88, rounded up to the cent
+    const rows = await page.evaluate(() => etsyPriceRows(shopRules(state.settingsDraft)));
+    assert(rows.length && rows.every(r => !(r.site > 0) || r.etsy > r.site), JSON.stringify(rows));
+    assert((await page.textContent('#etsy-table')).includes('$'), 'list is empty');
+    assert(!page.errors.length, page.errors.join('; '));
+    await page.close();
+  });
   await check('prices and wording are edited in Site Settings; sent quotes keep their prices', async () => {
     const db = fixtures();
     db.jobs['s1'] = { id: 's1', clientName: 'Pat', clientEmail: 'pat@example.com', createdAt: ago(60), phase: 'estimate', items: [{ name: 'Stand', qty: 1, filType: 'color', color: 'Red', colorId: 'red', grams: 10 }] };

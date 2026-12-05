@@ -57,6 +57,11 @@ const RULE_FIELDS = [
     ['draftReminderDays', 'Unfinished request reminder (days after they stop)', 1],
     ['lowStockGrams', 'Warn when a color is down to (g)', 50]
   ]],
+  ['Etsy prices (used by the Etsy price list below)', [
+    ['etsyFeePct', 'Etsy fees (% of the price)', 0.1, v => `Etsy takes ${Number(v)}% of each sale, shipping included.`],
+    ['etsyFeeFixed', 'Etsy fee per sale ($)', 0.05],
+    ['etsyEnd', 'Etsy prices end in ($; 0.99 = .99, 0 = just round up)', 0.01]
+  ]],
   ['Flat fee and lowest price', [
     ['minPrice', 'Lowest price for one calculated print ($; 0 = no minimum)', 0.5, v => v > 0 ? `A calculated print never costs less than $${Number(v).toFixed(2)}.` : 'No minimum.']
   ]],
@@ -90,6 +95,81 @@ function renderRulesSettings(d) {
   </div>`;
 }
 
+// ── ETSY PRICE LIST (Settings > Prices) ─────────────────────────────────────
+// Every design's site price next to the Etsy price that keeps it after Etsy's fees (`etsyPrice`, rules etsyFeePct/etsyFeeFixed/etsyEnd).
+// Designs priced by the calculation show black/white, color and special-material rows (a color's own $/g counts), so the
+// difference between them carries over to Etsy; add-on parts get the add-on price (no second fixed fee).
+function etsyColorTiers() {
+  const cs = state.settings.colors || [], isBW = c => !c.special && /^(black|white)$/i.test(String(c.name).trim());
+  const tiers = [], bw = cs.find(isBW), col = cs.find(c => !c.special && !isBW(c)), sp = cs.find(c => c.special);
+  if (bw) tiers.push({ label: 'black or white', color: bw });
+  if (col) tiers.push({ label: 'color', color: col });
+  if (sp) tiers.push({ label: `${sp.name} (special)`, color: sp });
+  return tiers;
+}
+function etsyEstimate(g, color, opts) {
+  try {
+    if (!color) return designEstimate(g, null, opts);
+    const parts = g.parts || [];
+    if (parts.length) return designEstimate(g, Object.fromEntries(parts.map(p => [p.id, color.id])), opts);
+    return designEstimate({ ...g, colorId: color.id, filType: color.special ? 'special' : 'color' }, null, opts);
+  } catch (e) { return null; }
+}
+function etsyPriceRows(rules) {
+  const tiers = etsyColorTiers(), list = tiers.length ? tiers : [{ label: '', color: null }], rows = [];
+  const plain = () => ({ include: {}, logo: false, version: '', edition: '', acc: {}, skipMain: false });
+  // One row when every material costs the same, else one per material.
+  const add = (name, prices, addOn) => {
+    const ok = prices.filter(x => x.price > 0);
+    if (!ok.length) { rows.push({ label: name, site: 0, etsy: 0 }); return; }
+    const same = ok.length === prices.length && ok.every(x => Math.abs(x.price - ok[0].price) < 0.005);
+    (same ? [{ label: '', price: ok[0].price }] : prices).forEach(x => rows.push({ label: x.label ? `${name} (${x.label})` : name, site: x.price || 0, etsy: x.price > 0 ? etsyPrice(x.price, rules, addOn) : 0 }));
+  };
+  [...state.gallery].sort((a, b) => String(a.title).localeCompare(String(b.title), 'en', { sensitivity: 'base' })).forEach(g => {
+    add(g.title || 'Untitled', list.map(t => ({ label: t.label, price: etsyEstimate(g, t.color, plain()) || 0 })), false);
+    (g.parts || []).filter(p => p.optional && !p.swap).forEach(p => {
+      add(`+ ${p.name} (${g.title})`, list.map(t => {
+        const withIt = etsyEstimate(g, t.color, { ...plain(), include: { [p.id]: true } }), base = etsyEstimate(g, t.color, plain());
+        return { label: t.label, price: withIt > 0 && base > 0 ? Math.round((withIt - base) * 100) / 100 : 0 };
+      }), true);
+    });
+  });
+  return rows;
+}
+function renderEtsyTable(rules) {
+  const rows = etsyPriceRows(rules);
+  if (!rows.length) return '<div class="field-help">No designs yet.</div>';
+  return `<table class="etsy-price-table"><thead><tr><th scope="col">Design</th><th scope="col">Site</th><th scope="col">Etsy</th></tr></thead><tbody>
+    ${rows.map(r => `<tr><th scope="row">${esc(r.label)}</th>${r.site > 0 ? `<td>$${r.site.toFixed(2)}</td><td><strong>$${r.etsy.toFixed(2)}</strong></td>` : '<td colspan="2">No price yet (needs print time and weight, or a set price)</td>'}</tr>`).join('')}</tbody></table>`;
+}
+function renderEtsyPrices(d) {
+  const rules = shopRules(d);
+  return `<div class="card" id="etsy-prices">
+    <h3 class="card-title">Etsy price list</h3>
+    <p class="field-help" style="margin-top:0;">Each design's site price (from your saved prices) and the Etsy price that leaves you that much after Etsy's fees. Change the fees in the Etsy prices boxes above. Black or white, color and special filament are listed separately when they cost different amounts, and add-ons get the add-on price.</p>
+    <div class="row2">
+      <div class="field"><label for="etsy-calc">Work out one price: site price ($)</label>
+        <input type="number" id="etsy-calc" min="0" step="0.01" inputmode="decimal" oninput="etsyListCalc()" /></div>
+      <label class="special-order-check"><input type="checkbox" id="etsy-calc-addon" onchange="etsyListCalc()" /> It is an add-on or variation</label>
+    </div>
+    <div class="price-preview-box" id="etsy-calc-out" aria-live="polite">Type a site price to see the Etsy price.</div>
+    <div id="etsy-table" class="etsy-table-wrap">${renderEtsyTable(rules)}</div>
+    <button class="btn-secondary" type="button" id="etsy-copy" onclick="copyEtsyList()">Copy this list</button>
+    <div class="alert" id="etsy-copy-note" role="status"></div>
+  </div>`;
+}
+function etsyListCalc() {
+  const out = document.getElementById('etsy-calc-out'), v = parseFloat(document.getElementById('etsy-calc')?.value), rules = shopRules(state.settingsDraft || state.settings);
+  if (!out) return;
+  out.textContent = v > 0 ? `Etsy price: $${etsyPrice(v, rules, document.getElementById('etsy-calc-addon')?.checked).toFixed(2)} (you keep $${v.toFixed(2)} after fees)` : 'Type a site price to see the Etsy price.';
+}
+function copyEtsyList() {
+  const text = etsyPriceRows(shopRules(state.settingsDraft || state.settings)).map(r => r.site > 0 ? `${r.label}: site $${r.site.toFixed(2)}, Etsy $${r.etsy.toFixed(2)}` : `${r.label}: no price yet`).join('\n');
+  const note = document.getElementById('etsy-copy-note');
+  const done = ok => { if (note) { note.textContent = ok ? 'Copied.' : "Couldn't copy. Select the list and copy it by hand."; note.style.display = 'block'; } };
+  try { navigator.clipboard.writeText(text).then(() => done(true), () => done(false)); } catch (e) { done(false); }
+}
+
 function rulesExample(rules) {
   const regular = printPrice(90, 20, 'color', rules), special = printPrice(90, 20, 'special', rules);
   return `Example: a 1h 30m print using 20 g costs $${regular.toFixed(2)} in a regular color, or $${special.toFixed(2)} in a special color.`;
@@ -100,6 +180,8 @@ function updateRuleDraft(key, value) {
   const rules = shopRules(state.settingsDraft);
   const example = document.getElementById('rules-example');
   if (example) example.textContent = rulesExample(rules);
+  const etsyTable = document.getElementById('etsy-table');
+  if (etsyTable) { etsyTable.innerHTML = renderEtsyTable(rules); etsyListCalc(); }
   RULE_FIELDS.forEach(([, fields]) => fields.forEach(([k, , , hint]) => {
     const el = document.getElementById(`rule-hint-${k}`);
     if (el && hint) el.textContent = hint(rules[k]);
@@ -2433,8 +2515,8 @@ const OWNER_WIKI = [
     steps: ['Settings > Filament & colors.', '"Add a color", type its name (the swatch color is guessed from the name), and optionally a price per gram, a real-life photo, a link and a description.', 'Tap Save at the bottom.'], go: ['settings', 'colors'] },
   { id: 'stock', area: 'Settings', title: 'Filament stock on hand', keys: 'stock inventory grams roll low running out hidden',
     steps: ['Settings > Filament & colors > Stock on hand.', 'Type how many grams you have, or tap "+ 1 kg roll". Set "Warn me at" for each color.', 'Grams come off when printing is done. A color at 0 g is hidden from customers until you add more.'], go: ['settings', 'colors'] },
-  { id: 'prices', area: 'Settings', title: 'Prices and rules', keys: 'prices rules base fee per minute per gram deposit percent shipping deposit logo price venmo username extra colors multi-color surcharge',
-    steps: ['Settings > Prices & rules.', 'Change the base fee, print time and material rates, deposit %, shipping deposit, logo price, the extra colors charge (how many colors are included and the $ per print for more), Venmo username and reminder timing.', 'Sent quotes keep the prices they were sent with.'], go: ['settings', 'prices'] },
+  { id: 'prices', area: 'Settings', title: 'Prices and rules', keys: 'prices rules base fee per minute per gram deposit percent shipping deposit logo price venmo username extra colors multi-color surcharge etsy price list fees raise prices',
+    steps: ['Settings > Prices & rules.', 'Change the base fee, print time and material rates, deposit %, shipping deposit, logo price, the extra colors charge (how many colors are included and the $ per print for more), Venmo username and reminder timing.', 'Sent quotes keep the prices they were sent with.', 'Below the boxes, the Etsy price list shows every design and add-on with the Etsy price that keeps your site price after Etsy fees (black or white, color and special filament listed apart). Change the Etsy fee boxes there if Etsy changes its fees. "Copy this list" copies it.'], go: ['settings', 'prices'] },
   { id: 'emails', area: 'Settings', title: 'Change the wording of any email', keys: 'emails wording templates text placeholders',
     steps: ['Settings > Emails.', 'Pick an email and change its subject or text. Words in {curly brackets} are filled in for each order.', 'Save. To change one email just once, edit it in the pop-up when you send it instead.'], go: ['settings', 'emails'] },
   { id: 'wording', area: 'Settings', title: 'Site wording, FAQ and what customers see', keys: 'wording site text faq show hide features about links how it works material note',
