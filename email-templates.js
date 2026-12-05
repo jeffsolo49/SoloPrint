@@ -87,9 +87,9 @@ const EMAIL_TEMPLATES = {
     body: "Hi {name},\n\nYou were looking at the {designTitle}{choices}. Your choices are saved, so you can pick up right where you left off: {designLink}\n\nPre-orders are first come, first served, and your place in line starts when you send your request. Questions, or want a color changed? Just reply to this email.\n\nIf you have changed your mind, no problem: just ignore this email.\n\nThanks,\nSoloPrint"
   },
   draft_reminder: {
-    label: 'Unfinished request', to: 'Customer', when: "A week after someone starts a request but doesn't send it (sent once; the days are in Prices and rules).",
+    label: 'Unfinished request', to: 'Customer', when: "Two days after someone starts a request (name and email filled in) but doesn't send it (sent once; the days are in Prices and rules).",
     subject: 'Want to finish your SoloPrint request?',
-    body: "Hi {name},\n\nYou started a request for {draftSummary} but didn't send it. It's saved, so you can pick up right where you left off: {resumeLink}\n\nIf you've changed your mind, no problem: just ignore this email.\n\nThanks,\nSoloPrint"
+    body: "Hi {name},\n\nYou started a request for {draftSummary} but didn't send it. It's saved, so you can pick up right where you left off: {resumeLink}\n\nWhen your request has an automated price, you can pay it by Venmo right after you send it, or just wait for my quote. Either way, you get a full refund until I start printing.\n\nIf you've changed your mind, no problem: just ignore this email.\n\nThanks,\nSoloPrint"
   },
   weekly_summary: {
     label: 'Weekly summary', to: 'You', when: 'Monday mornings.',
@@ -207,7 +207,7 @@ const RULE_DEFAULTS = {
   quoteReminderDays: 3,    // days after a quote with no answer before the reminder email
   reviewRequestDays: 7,    // days after delivery before asking for a review
   rollReminderDays: 14,    // days before a leftover roll expires to remind the customer
-  draftReminderDays: 7,    // days after someone leaves a request unsent before the "finish your request" email
+  draftReminderDays: 2,    // days after someone leaves a request unsent before the "finish your request" email
   printDaysMin: 1,         // order queue: days to print an existing design, at least...
   printDaysMax: 2,         // ...and at most
   customDesignDays: 7,     // order queue: extra days to design a custom order (at least)
