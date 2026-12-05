@@ -3681,7 +3681,7 @@ function renderOwnerSettingsPage() {
     ${renderPolicySettings(d)}
 `,
     colors: renderColorSettingsCard(d),
-    prices: renderRulesSettings(d) + renderPreorderTimingSettings(d),
+    prices: renderRulesSettings(d) + renderEtsyPrices(d) + renderPreorderTimingSettings(d),
     wording: renderWordingSettings(d) + renderSiteTextSettings(d) + renderFaqSettings(d),
     features: renderVacationSettings(d) + renderFeatureSettings(d),
     reviews: `
