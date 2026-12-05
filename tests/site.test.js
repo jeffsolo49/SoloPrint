@@ -3441,7 +3441,7 @@ const STATES = {
   await check('request form: choices stay on top, the chosen form appears below, switching keeps what was typed', async () => {
     const page = await open(fixtures());
     const order = await page.$$eval('.request-card .mode-title', ts => ts.map(t => t.textContent));
-    assert(order.join() === 'Choose from the Shop,I have a link,I have an idea', `choice order ${order}`);
+    assert(order.join() === 'I have a link,I have an idea', `choice order ${order}`);
     assert(await page.$('#empty-pick-0') && !(await page.$('.gallery-pick-tile')), 'an empty item points to the Shop and holds no second copy of the gallery');
     await page.click('text=I have an idea');
     assert(await page.$('.mode-option.selected[aria-pressed="true"]:has-text("I have an idea")') && await page.$('#mode-form-0 #notes-0'), 'idea form not shown below the choices');
@@ -3449,7 +3449,7 @@ const STATES = {
     assert(await page.$eval('.time-toggle', el => el.tagName) === 'BUTTON', 'print time is not a button');
     await page.fill('#notes-0', 'A hook for my bike helmet');
     await page.click('text=I have a link');
-    assert(await page.inputValue('#link-0') === '' && (await page.$$('.request-card .mode-option')).length === 3, 'link form should start empty with the choices still shown');
+    assert(await page.inputValue('#link-0') === '' && (await page.$$('.request-card .mode-option')).length === 2, 'link form should start empty with the choices still shown');
     await page.click('text=I have an idea');
     assert(await page.inputValue('#notes-0') === 'A hook for my bike helmet', 'the idea typed earlier was lost');
     assert(/what you started earlier/.test(await page.textContent('.draft-restored')), 'no note that the draft came back');
@@ -3475,8 +3475,8 @@ const STATES = {
     await page.click('#cart-bar button');
     await page.waitForSelector('#submit-btn');
     assert(/Estimated total \$/.test(await page.textContent('#send-bar-total')), 'a total stays at the bottom: ' + await page.textContent('#send-bar-total'));
-    await page.click('#mode-shop-0');
-    assert(await page.evaluate(() => state.clientTab) === 'gallery', 'the Shop choice goes to the Shop');
+    await page.click('#keep-shopping');
+    assert(await page.evaluate(() => state.clientTab) === 'gallery' && !(await page.$('#mode-shop-0')), 'Keep shopping goes to the Shop, and there is no big past-work button');
     await page.close();
   });
   await check('unsent requests are saved for the reminder email, and cleared once sent', async () => {
