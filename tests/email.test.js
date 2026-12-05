@@ -252,6 +252,18 @@ check('the LINKS webhook asks the database for that address\'s orders and emails
   assert(post('0123456789abcdef0123456789abcdef', 'jane@example.com') === 'sent 1' && sent[0].to === 'jane@example.com' && sent[0].body.includes('?o=' + KEY), JSON.stringify(sent));
   assert(post('0123456789abcdef0123456789abcdef', 'nobody@example.com') === 'sent 0', 'emailed an address with no orders');
 });
+check('pay at checkout: the request email carries a Venmo link for the automated price; the owner is told; off removes the link', () => {
+  const rec = at({ delivery: 'ship', checkoutPay: { amount: 24.5, at: '2026-10-20T16:00:00Z' } });
+  const mails = emailsFor('INSERT', rec, null);
+  const cust = mails.find(m => m.to === 'jane@example.com').body, mine = mails.find(m => m.to === 'jeffsolo49@gmail.com').body;
+  assert(/pay the automated total of \$24\.50/.test(cust) && cust.includes('venmo.com/') && cust.includes('amount=24.50') && !/order/i.test(decodeURIComponent((cust.match(/note=([^\s&]+)/) || [])[1] || '')), cust);
+  assert(/offered a Venmo payment of \$24\.50/.test(mine), mine);
+  assert(!/pay the automated total/.test(emailsFor('INSERT', at({ delivery: 'ship' }), null).find(m => m.to === 'jane@example.com').body), 'no checkout line without a checkout payment');
+  const off = emailsFor('INSERT', rec, null, {}, { features: { checkoutPay: false } }).find(m => m.to === 'jane@example.com').body;
+  assert(!/pay the automated total/.test(off) && !off.includes('amount=24.50'), off);
+  const quote = emailsFor('UPDATE', at({ ...rec, phase: 'quote_sent' }), at({ ...rec, phase: 'details_check' })).find(m => m.to === 'jane@example.com');
+  assert(quote && /already paid \$24\.50 at checkout/.test(quote.body), JSON.stringify(quote));
+});
 check('emails to you link straight to the order in owner mode (the site still asks for your password)', () => {
   const link = 'https://soloprint.vercel.app/?admin=1729';
   const mine = emailsFor('INSERT', at({}), null).find(m => m.to === 'jeffsolo49@gmail.com');

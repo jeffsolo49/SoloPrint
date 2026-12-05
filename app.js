@@ -318,8 +318,34 @@ function venmoPayUrl(batch, total, kind) {
   return `https://venmo.com/${encodeURIComponent(currentRules().venmo)}?txn=pay&amount=${total.toFixed(2)}&note=${encodeURIComponent(note)}`;
 }
 
+// Pay at checkout: when a request has an automated price (every item priced, and it ships or is picked up), the customer can
+// send that amount by Venmo right away: the print plus the shipping deposit when it ships. It is only a note on the order
+// (`checkoutPay` { amount, at }); the owner matches it in Venmo and later refunds the difference or asks for more.
+function checkoutAmount(batch) {
+  if (!featureOn('checkoutPay') || !currentRules().venmo || !isBatchQuoteReady(batch) || !payUpFront(batch)) return 0;
+  const sum = orderSum(batch);
+  return sum > 0 ? Math.round((sum + shipDue(batch, rulesFor(batch))) * 100) / 100 : 0;
+}
+function cleanCheckoutPay(v) {
+  const amount = v && Number(v.amount) > 0 ? Math.min(100000, Math.round(Number(v.amount) * 100) / 100) : 0;
+  return amount ? { amount, at: cleanIso(v.at) } : undefined;
+}
+// The "pay the automated price now" button (before the owner has confirmed the order).
+function renderCheckoutPay(batch, sent) {
+  const amount = batch.checkoutPay && batch.checkoutPay.amount;
+  if (!sent && state.sentNote && state.sentNote.orderId === batch.id) return '';   // the sent note shows it
+  if (!amount || !featureOn('checkoutPay') || !currentRules().venmo || batch.paymentStatus !== 'unpaid' || phaseIndex(batch.phase || 'estimate') >= phaseIndex('order_received')) return '';
+  const ship = shipDue(batch, rulesFor(batch));
+  return `<div class="checkout-pay" id="checkout-pay${sent ? '-sent' : ''}">
+    <a class="btn-venmo" href="${esc(venmoPayUrl(batch, amount, 'full'))}">${esc(t('checkoutPayButton').replace('{amount}', '$' + amount.toFixed(2)))}</a>
+    <div class="order-action-sub">${esc(t('checkoutPayNote').replace('{amount}', '$' + amount.toFixed(2)))}${ship ? ` That includes a $${ship.toFixed(2)} shipping deposit.` : ''} Opens Venmo with the amount filled in.</div></div>`;
+}
+
 // Next step the customer can take on an order: approve the quote, then pay once the owner confirms.
 function renderCustomerOrderAction(batch) {
+  return renderCheckoutPay(batch) + renderCustomerOrderActionMain(batch);
+}
+function renderCustomerOrderActionMain(batch) {
   const phase = batch.phase || 'estimate';
   const total = batchTotal(batch);
   if (phase === 'quote_sent') {
@@ -600,6 +626,7 @@ function normalizeBatch(batch) {
     createdAt: cleanIso(batch.createdAt) || new Date(0).toISOString(),
     customerApprovedAt: cleanIso(batch.customerApprovedAt),
     deliveryNotes: cleanText(batch.deliveryNotes),
+    checkoutPay: cleanCheckoutPay(batch.checkoutPay),   // what they were offered to pay by Venmo at checkout (the automated price)
     gift: cleanGift(batch.gift),   // "this is a gift": who for and a message
     delivery: batch.delivery === 'pickup' || batch.delivery === 'ship' ? batch.delivery : undefined,   // ship it (pays the shipping deposit) or pickup; missing = an older order
     preorderEta: cleanText(batch.preorderEta, 80).trim(),   // owner's expected print and ship time for a pre-order
@@ -1509,7 +1536,7 @@ function renderAboutCard() {
 const DEFAULT_HOW_IT_WORKS = [
   { title: 'Tell me what you want', text: 'Paste a model link, describe an idea, or pick something I have made before.' },
   { title: 'I review it and send a quote', text: "I'll check the print time and material, then email you a price." },
-  { title: 'You approve', text: 'Tap "Looks good" if you want to go ahead. Nothing is charged before this.' },
+  { title: 'You approve', text: 'Tap "Looks good" if you want to go ahead. You never have to pay before this.' },
   { title: 'I print it, you pay', text: 'I confirm the order, print it, and you pay by Venmo. Follow every step under My Requests.' }
 ];
 function materialNote() { return state.settings.materialNote || DEFAULT_MATERIAL_NOTE; }
@@ -2964,6 +2991,7 @@ function renderOrderFolds(b, st) {
     ${renderSendEmailFold(b)}
     ${renderFulfilment(b)}
     <details class="desk-fold" ${b.gift ? 'open' : ''}><summary>Their request (${b.items.length} item${b.items.length === 1 ? '' : 's'}, sent ${esc(createdLabel)})${b.gift ? ' · GIFT' : ''}</summary>
+      ${b.checkoutPay && b.checkoutPay.amount ? `<div class="alert" id="checkout-owner-note" style="display:block;"><strong>Offered Venmo at checkout: $${Number(b.checkoutPay.amount).toFixed(2)}.</strong> Look for it in Venmo. If your quote comes out different, refund the difference or ask for more.</div>` : ''}
       ${b.delivery === 'pickup' ? `<div class="alert" style="display:block;"><strong>Pickup: no shipping deposit.</strong> Arrange where and when with the customer.</div>` : ''}
       ${b.gift ? `<div class="alert" style="display:block;"><strong>${esc(giftLine(b))}</strong><div class="field-help">Put their message in the box.</div></div>` : ''}
       <div class="owner-item-summary-list">
@@ -3460,6 +3488,9 @@ const EMAIL_SAMPLE = {
   items: '1) Benchy x 2\n   Color: Red\n\n2) Phone stand\n   Color: Black\n   Notes: Make it sturdy',
   itemsWithPrices: '1) Benchy x 2\n   Color: Red\n   Price: $9.28 ($4.64 each)\n\n2) Phone stand\n   Color: Black\n   Price: $6.40\n   Notes: Make it sturdy',
   estimate: '15.68', total: '15.68', specialRoll: '', amountDue: '15.68',
+  checkoutNote: 'Want to get ahead? You can pay the automated total of $15.68 by Venmo now. If the final price is different, I refund the difference or ask for the rest, and you get a full refund until I start printing:',
+  checkoutLink: 'https://venmo.com/soloprint?txn=pay&amount=15.68', checkoutOwnerNote: 'At checkout they were offered a Venmo payment of $15.68 for the automated price. Look for it in Venmo and match it to this request.',
+  paidEarlyNote: 'If you already paid $15.68 at checkout, you do not need to pay again: I match it in Venmo and refund or ask for the difference.',
   venmoLink: 'https://venmo.com/your-venmo?txn=pay&amount=15.68',
   deposit: '7.84', remainder: '22.84', shippingFee: '15.00', shippingDeposit: '15.00', depositDue: '11.76', depositPercent: '75', depositLink: 'https://venmo.com/your-venmo?txn=pay&amount=11.76', postage: '9.50', refund: '4.50', refundNote: "I'll send your $4.50 shipping deposit refund by Venmo.", invoiceSummary: 'Benchy x 2: $9.28\nTotal: $15.68\nShipping deposit paid: $15.00\nTotal paid: $30.68', remainderLink: 'https://venmo.com/your-venmo?txn=pay&amount=22.84',
   orderLink: 'https://soloprint.vercel.app/?o=Kq7mT3xNp9Rv', ownerLink: 'https://soloprint.vercel.app/?admin=1729', amountPaid: '7.84',
@@ -5271,6 +5302,8 @@ async function submitBatch() {
     createdAt: new Date().toISOString()
   };
   batch.phaseHistory = { estimate: batch.createdAt };
+  const checkoutAmt = checkoutAmount(normalizeBatch({ ...batch }));
+  if (checkoutAmt) batch.checkoutPay = { amount: checkoutAmt, at: batch.createdAt };
   state.historyEmail = clientEmail.toLowerCase();
   const orderKey = await submitBatchRemote(batch);
   if (!orderKey) {
@@ -5291,7 +5324,7 @@ async function submitBatch() {
   clearServerDraft(clientEmail);
   state.resumedDraft = false;
   state.clientTab = 'jobs';
-  state.sentNote = { n: items.length, email: clientEmail };
+  state.sentNote = { n: items.length, email: clientEmail, orderId: batch.id };
   setTimeout(() => { render(); window.scrollTo(0, 0); }, 1200);
 }
 
