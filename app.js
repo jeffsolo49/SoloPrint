@@ -2105,10 +2105,6 @@ function renderModeChooser(i, current) {
   return `<div class="field" style="margin-bottom:4px;">
     <div class="mode-question" id="mode-question-${i}">${esc(t('modeQuestion'))}</div>
     <div class="mode-options">
-      <button type="button" class="mode-option ${current === 'gallery' && state.draftItems[i] && state.draftItems[i].name ? 'selected' : ''}" id="mode-shop-${i}" onclick="setTab('gallery'); window.scrollTo(0, 0);">
-        <span class="mode-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></span>
-        <span><span class="mode-title">${esc(t('modeGallery'))}</span><span class="mode-sub">${esc(t('modeGallerySub'))}</span></span>
-      </button>
       ${opt('link', esc(t('modeLink')), esc(t('modeLinkSub')), '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>')}
       ${opt('idea', esc(t('modeIdea')), esc(t('modeIdeaSub')), '<path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>')}
     </div>

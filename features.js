@@ -3322,8 +3322,6 @@ const SITE_TEXT = [
     ['itemsTitle', 'Items heading', 'Items to print'],
     ['colorPhotoNote', 'Under a color\'s photo ({color} = the color name)', 'Photo: an example of {color} filament, printed before.'],
     ['modeQuestion', 'First question', 'What would you like printed?'],
-    ['modeGallery', 'Choice 1', 'Choose from the Shop'],
-    ['modeGallerySub', 'Choice 1, small text', 'Browse my designs and pick one'],
     ['modeLink', 'Choice 2', 'I have a link'],
     ['modeLinkSub', 'Choice 2, small text', 'A model on MakerWorld, Printables or Thingiverse'],
     ['modeIdea', 'Choice 3', 'I have an idea'],
