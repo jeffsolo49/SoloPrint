@@ -2552,7 +2552,7 @@ const OWNER_WIKI = [
     steps: ['Designs > Calculator & Models.', 'Type print time and grams to see the price. Saved models remember a model\'s time and grams for next time.', '"Compare several links" prices several model links side by side (nothing is saved).'], go: ['calculator'] },
 
   // Money
-  { id: 'venmo-link', area: 'Money', title: 'Make a Venmo link for any amount', keys: 'venmo link pay request custom amount payment link charge send money', steps: ['Money & Sales: the first card is "Venmo link for any amount".', 'Type the amount (and a note if you want). The link appears right away.', 'Tap "Copy link" and send it to the customer, or "Open in Venmo".'], go: ['money'] },
+  { id: 'venmo-link', area: 'Money', title: 'Make a Venmo link for any amount', keys: 'venmo link pay request custom amount payment link charge send money', steps: ['Money & Sales: open the section "Venmo link for any amount" (also in the Sections buttons).', 'Type the amount (and a note if you want). The link appears right away.', 'Tap "Copy link" and send it to the customer, or "Open in Venmo".'], go: ['money'] },
   { id: 'money', area: 'Money', title: 'Sales, profit and the tax download', keys: 'money sales profit tax excel export year material cost per kg',
     steps: ['Open Money & Sales and pick the year.', 'Set "Your filament cost per 1 kg roll" so material estimates are right.', 'The tiles and the month table show sales, material, expenses and ads.', 'Tap "Download YEAR for taxes (Excel)" for a spreadsheet with every sheet (site orders, expenses, ads, Etsy).'], go: ['money'] },
   { id: 'expenses', area: 'Money', title: 'Add an expense', keys: 'expense purchase bought supplies receipt',
