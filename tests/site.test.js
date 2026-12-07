@@ -1095,6 +1095,22 @@ const STATES = {
     assert(it2.grams === 80 && !(await page.isChecked('#part-add-0-2')), 'picking the other on the form swaps them back: ' + JSON.stringify(it2));
     await page.close();
   });
+  await check('owner picks the exclusive parts from a drop-down list (no typing a shared name)', async () => {
+    const db = fixtures();
+    db.gallery.g1.data.parts = [{ id: 'p1', name: 'Body', grams: 60 }, { id: 'p2', name: 'Two drawers', grams: 20, optional: true }, { id: 'p3', name: 'One wide drawer', grams: 35, optional: true }, { id: 'p4', name: 'Handle', grams: 5, optional: true }];
+    const owner = await open(db);
+    await owner.evaluate(asOwner('gallery'));
+    await owner.evaluate(() => editGalleryItem('g1'));
+    await owner.selectOption('#part-swap-1', { label: 'One wide drawer' });
+    const parts = await owner.evaluate(() => state.galleryForm.parts.map(p => p.swap || ''));
+    assert(parts[1] && parts[1] === parts[2] && !parts[0] && !parts[3], JSON.stringify(parts));
+    assert(await owner.inputValue('#part-swap-2') === '1' && await owner.inputValue('#part-swapname-1') === parts[1], 'the other part shows the same choice');
+    await owner.fill('#part-swapname-1', 'Drawer layout');
+    assert(await owner.evaluate(() => state.galleryForm.parts.filter(p => p.swap === 'Drawer layout').length === 2), 'renaming the choice renames it for both');
+    await owner.selectOption('#part-swap-1', { value: '' });
+    assert((await owner.evaluate(() => state.galleryForm.parts.every(p => !p.swap))), 'taking one out leaves no choice of one part');
+    await owner.close();
+  });
   await check('optional add-on parts: customers choose them; they add grams, or their price to a set price', async () => {
     const db = fixtures();
     db.gallery.g1.data.parts = [{ id: 'p1', name: 'Body', grams: 60 }, { id: 'p2', name: 'Stand', grams: 15, optional: true, price: 4, minutes: 30 }];
