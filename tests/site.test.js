@@ -1095,6 +1095,20 @@ const STATES = {
     assert(it2.grams === 80 && !(await page.isChecked('#part-add-0-2')), 'picking the other on the form swaps them back: ' + JSON.stringify(it2));
     await page.close();
   });
+  await check('Venmo link for any amount in Money & Sales', async () => {
+    const db = fixtures();
+    const page = await open(db);
+    await page.evaluate(asOwner('money'));
+    await page.waitForSelector('#venmo-amount');
+    assert(/Type an amount/.test(await page.textContent('#venmo-link-out')), 'no link before an amount');
+    await page.fill('#venmo-amount', '112');
+    const href = await page.getAttribute('#venmo-link-url', 'href');
+    assert(/^https:\/\/venmo\.com\/[^/?]+\?txn=pay&amount=112\.00&note=SoloPrint$/.test(href), href);
+    await page.fill('#venmo-note', 'Caddy balance');
+    assert((await page.getAttribute('#venmo-open', 'href')).endsWith('amount=112.00&note=Caddy%20balance'), await page.getAttribute('#venmo-open', 'href'));
+    assert(!page.errors.length, page.errors.join('; '));
+    await page.close();
+  });
   await check('owner picks the exclusive parts from a drop-down list (no typing a shared name)', async () => {
     const db = fixtures();
     db.gallery.g1.data.parts = [{ id: 'p1', name: 'Body', grams: 60 }, { id: 'p2', name: 'Two drawers', grams: 20, optional: true }, { id: 'p3', name: 'One wide drawer', grams: 35, optional: true }, { id: 'p4', name: 'Handle', grams: 5, optional: true }];

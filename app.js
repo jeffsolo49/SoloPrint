@@ -2408,7 +2408,7 @@ function renderOwnerApp() {
         : state.ownerTab === 'numbers'
         ? renderNumbersPage()
         : state.ownerTab === 'money' || state.ownerTab === 'analytics'
-        ? renderMoneyFolds(renderOwnerMoneyPage() + renderOwnerOrdersList() + renderOwnerAnalyticsPage())
+        ? renderMoneyFolds(renderOwnerMoneyPage() + renderVenmoLinkCard() + renderOwnerOrdersList() + renderOwnerAnalyticsPage())
         : state.ownerTab === 'gallery'
         ? renderOwnerGalleryPage()
         : state.ownerTab === 'newdesign'
