@@ -1237,6 +1237,46 @@ function renderOwnerOrdersList() {
     ${all.length > rows.length ? `<button type="button" class="btn-sm" onclick="state.ordersListMax = ${max + 25}; render();">Show more (${all.length - rows.length} more)</button>` : ''}
   </div>`;
 }
+// ── VENMO LINK FOR ANY AMOUNT (owner, Money & Sales) ────────────────────────
+// Type an amount (and a note) and get the same kind of Venmo pay link the emails use, to copy or text to someone. Nothing is saved.
+function venmoCustomUrl(amount, note) {
+  const n = Math.round(Number(amount) * 100) / 100;
+  if (!(n > 0) || n > 100000) return '';
+  const user = encodeURIComponent(currentRules().venmo);
+  return `https://venmo.com/${user}?txn=pay&amount=${n.toFixed(2)}&note=${encodeURIComponent(String(note || '').trim().slice(0, 100) || 'SoloPrint')}`;
+}
+function renderVenmoLinkCard() {
+  const own = state.venmoLink || { amount: '', note: '' };
+  return `<div class="card" id="venmo-link-card">
+    <h3 class="card-title">Venmo link for any amount</h3>
+    <p class="field-help" style="margin-top:0;">Type an amount to get a Venmo pay link for it, like the ones in your emails. Copy it and send it to anyone. Nothing is saved.</p>
+    <div class="row2">
+      <div class="field"><label for="venmo-amount">Amount ($)</label>
+        <input type="number" id="venmo-amount" min="0" step="0.01" inputmode="decimal" placeholder="e.g. 112" value="${esc(own.amount)}" oninput="venmoLinkUpdate()" /></div>
+      <div class="field"><label for="venmo-note">Note on the payment (optional)</label>
+        <input type="text" id="venmo-note" maxlength="100" placeholder="SoloPrint" value="${esc(own.note)}" oninput="venmoLinkUpdate()" /></div>
+    </div>
+    <div id="venmo-link-out" aria-live="polite">${renderVenmoLinkOut(own.amount, own.note)}</div>
+  </div>`;
+}
+function renderVenmoLinkOut(amount, note) {
+  const url = venmoCustomUrl(amount, note);
+  if (!url) return '<div class="field-help">Type an amount to see the link.</div>';
+  return `<div class="price-preview-box"><strong>$${(Math.round(Number(amount) * 100) / 100).toFixed(2)}</strong> to ${esc(currentRules().venmo)}<br /><a href="${esc(url)}" id="venmo-link-url" style="word-break:break-all;">${esc(url)}</a></div>
+    <div class="actions"><button type="button" class="btn-secondary" id="venmo-copy" onclick="venmoLinkCopy()">Copy link</button> <a class="btn-secondary" id="venmo-open" href="${esc(url)}">Open in Venmo</a></div>
+    <div class="alert" id="venmo-copy-note" role="status"></div>`;
+}
+function venmoLinkUpdate() {
+  state.venmoLink = { amount: document.getElementById('venmo-amount')?.value || '', note: document.getElementById('venmo-note')?.value || '' };
+  const out = document.getElementById('venmo-link-out');
+  if (out) out.innerHTML = renderVenmoLinkOut(state.venmoLink.amount, state.venmoLink.note);
+}
+function venmoLinkCopy() {
+  const own = state.venmoLink || {}, url = venmoCustomUrl(own.amount, own.note), note = document.getElementById('venmo-copy-note');
+  const done = ok => { if (note) { note.textContent = ok ? 'Copied.' : "Couldn't copy. Press and hold the link to copy it."; note.style.display = 'block'; } };
+  try { navigator.clipboard.writeText(url).then(() => done(true), () => done(false)); } catch (e) { done(false); }
+}
+
 function renderOwnerMoneyPage() {
   const years = [...new Set(state.batches.map(b => new Date(paidDate(b)).getFullYear()).concat(expenses().concat(adCosts()).map(e => Number(String(e.date).slice(0, 4))), etsyOrders().concat(etsyCosts()).map(o => Number(String(o.date).slice(0, 4))), [new Date().getFullYear()]))]
     .filter(Number.isFinite).sort((a, b) => b - a);
@@ -2512,6 +2552,7 @@ const OWNER_WIKI = [
     steps: ['Designs > Calculator & Models.', 'Type print time and grams to see the price. Saved models remember a model\'s time and grams for next time.', '"Compare several links" prices several model links side by side (nothing is saved).'], go: ['calculator'] },
 
   // Money
+  { id: 'venmo-link', area: 'Money', title: 'Make a Venmo link for any amount', keys: 'venmo link pay request custom amount payment link charge send money', steps: ['Money & Sales: open the section "Venmo link for any amount" (also in the Sections buttons).', 'Type the amount (and a note if you want). The link appears right away.', 'Tap "Copy link" and send it to the customer, or "Open in Venmo".'], go: ['money'] },
   { id: 'money', area: 'Money', title: 'Sales, profit and the tax download', keys: 'money sales profit tax excel export year material cost per kg',
     steps: ['Open Money & Sales and pick the year.', 'Set "Your filament cost per 1 kg roll" so material estimates are right.', 'The tiles and the month table show sales, material, expenses and ads.', 'Tap "Download YEAR for taxes (Excel)" for a spreadsheet with every sheet (site orders, expenses, ads, Etsy).'], go: ['money'] },
   { id: 'expenses', area: 'Money', title: 'Add an expense', keys: 'expense purchase bought supplies receipt',
