@@ -3229,6 +3229,16 @@ const STATES = {
     assert(Math.abs(price - 15) < 1e-9, 'sale price ' + price);
     await cust.evaluate(() => openWork('g1'));
     await cust.waitForSelector('#work-detail .sale-sticker');
+    // by dollars: pick "Dollars" and tick a design from the picture tiles
+    await page.click('#sale-kind-amount');
+    assert(/Dollars off/.test(await page.textContent('label[for="sale-value"]')), 'dollars wording');
+    assert(await page.locator('.sale-tile').count() >= 1 && await page.locator('.sale-tile img, .sale-tile .sale-tile-blank').count() >= 1, 'designs are picture tiles');
+    await page.fill('#sale-name', 'Five off'); await page.fill('#sale-value', '5');
+    await page.check('#sale-d-g1');
+    assert(await page.evaluate(() => document.querySelector('label[for="sale-d-g1"]').classList.contains('on')), 'ticked tile is highlighted');
+    await page.click('#sale-add');
+    await page.waitForFunction(() => (state.settings.sales || []).length === 2);
+    assert(db.settings.sales[1].kind === 'amount' && db.settings.sales[1].value === 5 && db.settings.sales[1].designs.join() === 'g1', JSON.stringify(db.settings.sales[1]));
     assert(!page.errors.length && !cust.errors.length, page.errors.concat(cust.errors).join('; '));
     await cust.close();
     await page.close();
