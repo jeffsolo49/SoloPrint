@@ -2926,6 +2926,19 @@ const STATES = {
     assert(!page.errors.length, page.errors.join('; '));
     await page.close();
   });
+  await check('Mark paid: one button on a confirmed order, asks the amount, marks it paid', async () => {
+    const db = fixtures();
+    const page = await open(db);
+    await page.evaluate(asOwner('dashboard'));
+    const id = await page.evaluate(() => { const b = state.batches[0]; b.phase = 'order_received'; b.paymentStatus = 'unpaid'; b.items.forEach(it => { it.ownerPrice = 12; }); focusOwnerOrder(b.id); return b.id; });
+    await page.waitForSelector(`#mark-paid-${id}`);
+    await page.click(`#mark-paid-${id}`);
+    await page.waitForFunction(i => isPaidInFull(state.batches.find(b => b.id === i)), id);
+    const r = await page.evaluate(i => { const b = state.batches.find(x => x.id === i); return [b.balancePaid, b.quietEmails.keys.join()]; }, id);
+    assert(r[0] > 0 && r[1] === '', JSON.stringify(r));   // the default dialogs accept: amount as offered, receipt emailed
+    await page.waitForSelector(`#mark-paid-${id}`, { state: 'detached', timeout: 5000 });   // button gone once paid
+    await page.close();
+  });
   await check('make 10 color ideas: works on any design, one color per group, never repeats', async () => {
     const db = fixtures();
     db.settings.colors = ['Red', 'Green', 'Blue', 'Black', 'White', 'Orange', 'Gold', 'Purple', 'Brown', 'Beige', 'Teal', 'Silver'].map(n => ({ id: n.toLowerCase(), name: n, hex: '#808080' }));
