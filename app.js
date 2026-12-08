@@ -217,7 +217,7 @@ function rulesFor(batch) { return orderRules(batch, state.settings); }
 // Pass an item to price all of its colors, or a filament type for a single-color price.
 function calcPerPrint(mins, grams, filType, rules = currentRules()) {
   const fixed = filType && typeof filType === 'object' ? fixedPrice(filType) : null;
-  if (fixed !== null) return fixed + addOnCharge(filType, rules);
+  if (fixed !== null) return saleAdjust(fixed + addOnCharge(filType, rules), filType);   // a sale or bundle discount comes off a set price too
   if (!mins || !grams) return null;
   return printPrice(mins, grams, filType, rules);
 }
@@ -3304,6 +3304,7 @@ function cleanSettings(raw) {
       kind: x && x.kind === 'amount' ? 'amount' : 'percent',
       value: Math.max(0, Math.min(x && x.kind === 'amount' ? 1000 : 90, Number(x && x.value) || 0)),
       designs: (Array.isArray(x && x.designs) ? x.designs : []).map(v => String(v).slice(0, 80)).slice(0, 200),   // none = every design
+      versions: x && x.versions && typeof x.versions === 'object' ? Object.fromEntries(Object.entries(x.versions).filter(([d, l]) => /^[A-Za-z0-9_-]{1,80}$/.test(d) && Array.isArray(l) && l.length).slice(0, 200).map(([d, l]) => [d, l.map(v => String(v).slice(0, 40)).slice(0, 8)])) : {},   // { designId: [version ids] }: only those versions (missing = every version)
       starts: /^\d{4}-\d{2}-\d{2}$/.test(String(x && x.starts)) ? x.starts : '',
       ends: /^\d{4}-\d{2}-\d{2}$/.test(String(x && x.ends)) ? x.ends : '',
       live: !(x && x.live === false)

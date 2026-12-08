@@ -1078,6 +1078,52 @@ const STATES = {
     assert((await page.inputValue('#part-color-0-0')) === 'white' && (await page.inputValue('#part-color-0-1')) === 'red', 'parts should start White and in the owner\'s starting color');
     await page.close();
   });
+  await check('versions: a bundle discount on a version, and sales that cover only some versions', async () => {
+    const db = fixtures();
+    db.gallery.g1.data.price = 20;
+    db.gallery.g1.data.versions = [{ id: 'v1', name: 'Single', count: 1 }, { id: 'v2', name: 'Double', count: 2, discount: { kind: 'percent', value: 10 } }, { id: 'v3', name: 'Triple', count: 3, discount: { kind: 'amount', value: 9 } }];
+    const page = await open(db, { suffix: '?design=dragon-organizer' });
+    await page.waitForSelector('.version-picker');
+    assert(!(await page.$('#version-save-v1')) && /Save 10%/.test(await page.textContent('#version-save-v2')) && /Save \$9/.test(await page.textContent('#version-save-v3')), 'savings shown by the versions');
+    const price = vid => page.evaluate(v => designEstimate(state.gallery.find(g => g.id === 'g1'), null, { include: {}, logo: false, version: v, edition: '', acc: {}, skipMain: false }), vid);
+    assert(Math.abs(await price('v1') - 20) < 1e-9 && Math.abs(await price('v2') - 36) < 1e-9 && Math.abs(await price('v3') - 51) < 1e-9, [await price('v1'), await price('v2'), await price('v3')].join());
+    // a 25% sale on the Single version only: Single drops, the others keep their own discount
+    await page.evaluate(() => { state.settings.sales = [{ id: 'sale-t', name: 'Single only', kind: 'percent', value: 25, designs: ['g1'], versions: { g1: ['v1'] }, starts: '', ends: '', live: true }]; });
+    assert(Math.abs(await price('v1') - 15) < 1e-9 && Math.abs(await price('v2') - 36) < 1e-9, [await price('v1'), await price('v2')].join());
+    assert(/SALE/.test(await page.evaluate(() => renderSaleSticker(state.gallery.find(g => g.id === 'g1')))), 'the gallery sticker shows for a sale on any version');
+    // the owner's version form and the sale form
+    const owner = await open(db);
+    await owner.evaluate(asOwner('gallery'));
+    await owner.evaluate(() => editGalleryItem('g1'));
+    await owner.evaluate(() => openVersionTab(1));
+    await owner.selectOption('#ver-disc-kind-1', 'amount');
+    await owner.fill('#ver-disc-1', '4');
+    assert(await owner.evaluate(() => { const d = state.galleryForm.versions[1].discount; return d.kind === 'amount' && Number(d.value) === 4; }), 'owner can change the bundle discount');
+    await owner.evaluate(() => { state.galleryFolds = { 'Sales and discounts': true }; render(); });
+    await owner.evaluate(() => { toggleSaleDesign('g1', true); });
+    await owner.waitForSelector('#sale-v-g1-v2');
+    await owner.check('#sale-v-g1-v2');
+    assert(await owner.evaluate(() => state.saleForm.versions.g1.join() === 'v2'), 'picks a version for the sale');
+    await owner.close();
+    await page.close();
+  });
+  await check('color picker only lists the pick-one choice that is selected (and add-ons that are ticked)', async () => {
+    const db = fixtures();
+    db.gallery.g1.data.parts = [{ id: 'pa', name: 'Body', grams: 40 }, { id: 'pb', name: 'Dog paw', grams: 5, swap: 'Paws' }, { id: 'pc', name: 'Cat paw', grams: 5, swap: 'Paws' }, { id: 'pd', name: 'No paws', grams: 0, swap: 'Paws' }, { id: 'pe', name: 'Handle', grams: 5, optional: true }];
+    db.gallery.g1.data.colorMap = { photo: 'https://img.test/cm.png', regions: [{ hexes: ['#c89c00'], part: 'pa' }, { hexes: ['#0a3c80'], part: 'pb' }],
+      combos: [{ id: 'c1', name: 'Red and black', colors: { pa: 'red', pb: 'black' } }] };
+    const page = await open(db, { suffix: '?design=dragon-organizer' });
+    await page.waitForSelector('#color-ideas');
+    const shown = () => page.evaluate(() => [...document.querySelectorAll('.cm-own label')].map(l => l.textContent.trim()));
+    let list = await shown();
+    assert(list.length === 2 && /Body/.test(list[0]) && /Dog paw/.test(list[1]), JSON.stringify(list));
+    await page.check('#design-swap-pd');
+    list = await shown();
+    assert(list.length === 2 && /No paws/.test(list[1]) && !list.some(x => /Dog paw|Cat paw/.test(x)), JSON.stringify(list));
+    await page.check('#design-add-4');
+    assert((await shown()).some(x => /Handle/.test(x)), 'a ticked add-on shows its color');
+    await page.close();
+  });
   await check('parts that replace each other: the customer picks one and it replaces the other in the order', async () => {
     const db = fixtures();
     db.gallery.g1.data.parts = [{ id: 'p1', name: 'Body', grams: 60 }, { id: 'p2', name: 'Two drawers', grams: 20, swap: 'Drawer layout' }, { id: 'p3', name: 'One wide drawer', grams: 35, swap: 'Drawer layout' }];
@@ -3229,6 +3275,27 @@ const STATES = {
     assert(Math.abs(price - 15) < 1e-9, 'sale price ' + price);
     await cust.evaluate(() => openWork('g1'));
     await cust.waitForSelector('#work-detail .sale-sticker');
+    // by dollars: pick "Dollars" and tick a design from the picture tiles
+    await page.click('#sale-kind-amount');
+    assert(/Dollars off/.test(await page.textContent('label[for="sale-value"]')), 'dollars wording');
+    assert(await page.locator('.sale-tile').count() >= 1 && await page.locator('.sale-tile img, .sale-tile .sale-tile-blank').count() >= 1, 'designs are picture tiles');
+    await page.fill('#sale-name', 'Five off'); await page.fill('#sale-value', '5');
+    await page.check('#sale-d-g1');
+    assert(await page.evaluate(() => document.querySelector('label[for="sale-d-g1"]').classList.contains('on')), 'ticked tile is highlighted');
+    await page.click('#sale-add');
+    await page.waitForFunction(() => (state.settings.sales || []).length === 2);
+    assert(db.settings.sales[1].kind === 'amount' && db.settings.sales[1].value === 5 && db.settings.sales[1].designs.join() === 'g1', JSON.stringify(db.settings.sales[1]));
+    // a sale can be changed afterwards
+    const sid = db.settings.sales[1].id;
+    await page.click(`#sale-edit-${sid}`);
+    assert(await page.inputValue('#sale-name') === 'Five off' && await page.inputValue('#sale-value') === '5' && await page.isChecked('#sale-kind-amount') && await page.isChecked('#sale-d-g1'), 'the sale fills the form');
+    await page.fill('#sale-name', 'Six off'); await page.fill('#sale-value', '6');
+    await page.click('#sale-add');
+    await page.waitForFunction(() => state.settings.sales[1].value === 6);
+    assert(db.settings.sales.length === 2 && db.settings.sales[1].id === sid && db.settings.sales[1].name === 'Six off' && db.settings.sales[1].live !== false, JSON.stringify(db.settings.sales));
+    await page.click(`#sale-edit-${sid}`);
+    await page.click('#sale-cancel');
+    assert(await page.inputValue('#sale-name') === '' && await page.locator('#sale-editing').count() === 0, 'cancel clears the form');
     assert(!page.errors.length && !cust.errors.length, page.errors.concat(cust.errors).join('; '));
     await cust.close();
     await page.close();

@@ -1839,7 +1839,13 @@ html.jump-on .main:not(.owner-main) { scroll-margin-top: 76px; }
 @keyframes sale-shine { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
 @media (prefers-reduced-motion: reduce) { .sale-sticker { animation: none; } }
 @media (max-width: 700px) { .gallery-card .sale-sticker { top: 2px; left: 2px; min-width: 0; padding: 3px 6px; } .gallery-card .sale-sticker b { font-size: 11px; } .gallery-card .sale-sticker span { font-size: 10px; } }
-.sale-designs { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin-top: 8px; max-height: 220px; overflow: auto; }
+.sale-designs { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-top: 8px; }
+.sale-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; margin-top: 8px; }
+.sale-tile { display: flex; flex-direction: column; gap: 6px; border: 2px solid var(--border); border-radius: 12px; padding: 8px; cursor: pointer; }
+.sale-tile.on { border-color: var(--border-hover); background: rgba(111, 128, 226, .15); }
+.sale-tile img, .sale-tile-blank { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 8px; display: block; background: rgba(128, 128, 128, .2); }
+.sale-tile-name { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; line-height: 1.25; }
+.sale-tile-name input { width: 24px; height: 24px; flex: none; }
 
 /* Owner quick find */
 .quick-find { max-width: 720px; margin: 8px auto 0; padding: 0 12px; }
@@ -1904,3 +1910,7 @@ html.jump-on .main:not(.owner-main) { scroll-margin-top: 76px; }
 .etsy-price-table th, .etsy-price-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); font-weight: normal; }
 .etsy-price-table thead th { font-weight: 600; }
 .etsy-price-table td { white-space: nowrap; }
+
+/* Versions: the saving shown by a version choice; sale form version picks */
+.version-save { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #ffd23f; color: #5a1500; font-weight: 700; font-size: 12px; }
+.sale-versions { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin-top: 8px; }
