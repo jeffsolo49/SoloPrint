@@ -4743,7 +4743,7 @@ function renderColorMapForm(f) {
             <option value="">Not a part (leave as is)</option>
             ${parts.map(p => `<option value="${esc(p.id)}" ${p.id === r.part ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
           </select>
-          ${r.part && parts.length > 1 ? `<div class="cm-also">${parts.filter(p => p.id !== r.part).map(p => `<label class="special-order-check"><input type="checkbox" id="cm-also-${k}-${esc(p.id)}" ${(r.also || []).includes(p.id) ? 'checked' : ''} onchange="setCmAlso(${k}, '${esc(p.id)}', this.checked)" /> Apply to ${esc(p.name)} too</label>`).join('')}</div>` : ''}
+          ${r.part && parts.length > 1 ? `<div class="cm-also">${parts.filter(p => p.id !== r.part).map(p => `<label class="special-order-check"><input type="checkbox" id="cm-also-${k}-${esc(p.id)}" ${(r.also || []).includes(p.id) ? 'checked' : ''} onchange="setCmAreaPart(${k}, '${esc(p.id)}', this.checked)" /> Apply to ${esc(p.name)} too</label>`).join('')}</div>` : ''}
           <div class="cm-region-actions">
             <label class="special-order-check"><input type="checkbox" id="cm-join-${k}" ${(state.cmJoin || []).includes(k) ? 'checked' : ''} onchange="toggleCmJoin(${k}, this.checked)" /> Join</label>
             ${r.hexes.length > 1 ? `<button type="button" class="btn-sm" id="cm-split-${k}" onclick="splitCmRegion(${k})">Split apart</button>` : ''}
@@ -4848,19 +4848,22 @@ function renderCmLive(m, parts, choices, f) {
         <button type="button" class="btn-sm" aria-pressed="${mode === 'parts'}" onclick="setCmLive('parts')">Each part a color</button>
         <button type="button" class="btn-sm" aria-pressed="${mode === 'start'}" onclick="setCmLive('start')">Starting colors</button></div></div>
     ${parts.length ? cmCanvas(m, parts, colors, `${f.title || 'Design'}: live preview of the matched parts`, 'cm-live-canvas') : '<div class="field-help">Add parts to see the preview.</div>'}
-    <ul class="cm-live-legend">${parts.map((p, i) => `<li><span class="swatch" style="background:${esc(mode === 'parts' ? CM_MATCH_COLORS[i % CM_MATCH_COLORS.length] : cmColor(colors[p.id]).hex)}" aria-hidden="true"></span>${esc(p.name)} <span class="field-help">${count(p.id) ? `${count(p.id)} area${count(p.id) === 1 ? '' : 's'}` : 'no area yet'}</span></li>`).join('')}</ul>
+    <ul class="cm-live-legend">${parts.map((p, i) => `<li><span class="swatch" style="background:${esc(mode === 'parts' ? CM_MATCH_COLORS[i % CM_MATCH_COLORS.length] : cmColor(colors[p.id]).hex)}" aria-hidden="true"></span>${esc(p.name)} <span class="field-help">${count(p.id) ? `${count(p.id)} area${count(p.id) === 1 ? '' : 's'}` : 'no area yet'}</span>
+      <div class="cm-live-areas" role="group" aria-label="Areas used by ${esc(p.name)}">${m.regions.map((r, k) => `<label class="special-order-check"><input type="checkbox" id="cm-live-${esc(p.id)}-${k}" ${r.part === p.id || (r.also || []).includes(p.id) ? 'checked' : ''} onchange="setCmAreaPart(${k}, '${esc(p.id)}', this.checked)" /> Area ${k + 1}</label>`).join('')}</div></li>`).join('')}</ul>
+    <div class="field-help">Tick every area a part uses. An area can belong to several parts; ticking here also changes that area's box above.</div>
     ${none ? `<div class="field-help">${none} area${none === 1 ? '' : 's'} left as is (not a part).</div>` : ''}
   </aside>`;
 }
 function setCmLive(mode) { state.cmLive = mode === 'start' ? 'start' : 'parts'; render(); document.querySelector('.cm-live-toggle button[aria-pressed="false"]')?.focus(); }
-// "Apply to <part> too": the same area is also that part (like a paw that belongs to Dog Paw, Cat Paw and Both Paws).
-function setCmAlso(k, partId, on) {
+// Tick boxes (under the picture and on each area): any area can belong to any number of parts, independently.
+function setCmAreaPart(k, partId, on) {
   const m = state.galleryForm && state.galleryForm.colorMap;
   if (!m || !m.regions[k]) return;
-  const r = m.regions[k];
-  r.also = (r.also || []).filter(x => x !== partId).concat(on ? [partId] : []);
+  const r = m.regions[k], all = [r.part].concat(r.also || []).filter(x => x && x !== partId);
+  if (on) all.push(partId);
+  r.part = all[0] || ''; r.also = all.slice(1);
   render();
-  document.getElementById(`cm-also-${k}-${partId}`)?.focus();
+  document.getElementById(`cm-live-${partId}-${k}`)?.focus();
 }
 function setCmRegion(k, partId) {
   const m = state.galleryForm && state.galleryForm.colorMap;

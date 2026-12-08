@@ -2884,6 +2884,10 @@ const STATES = {
     await page.waitForSelector('#cm-also-0-p2');
     assert(!(await page.$('#cm-also-1-p1')), 'no ticks on an area that is not a part');
     await page.check('#cm-also-0-p2');
+    await page.check('#cm-live-p2-1');   // the tick under the picture: area 2 is Letters too, and the area's own box follows
+    await page.waitForSelector('#cm-also-1-p1');
+    assert(await page.isChecked('#cm-live-p2-0') && await page.isChecked('#cm-live-p2-1') && !(await page.isChecked('#cm-live-p1-1')), 'independent ticks');
+    await page.uncheck('#cm-live-p2-1');
     await page.waitForFunction(() => /Letters 1 area/.test(document.querySelector('#cm-live').textContent.replace(/\s+/g, ' ')));
     const r = await page.evaluate(() => cleanColorMap(state.galleryForm.colorMap, cleanDesignParts(state.galleryForm.parts)).regions[0].also);
     assert(JSON.stringify(r) === '["p2"]', JSON.stringify(r));
