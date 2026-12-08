@@ -8317,6 +8317,7 @@ function renderSalesOwner() {
   const when = x => x.starts || x.ends ? `${x.starts ? 'from ' + x.starts : ''}${x.starts && x.ends ? ' ' : ''}${x.ends ? 'to ' + x.ends : ''}` : 'no dates';
   const names = x => (x.designs || []).length ? x.designs.map(id => ((state.gallery || []).find(g => g.id === id) || {}).title || 'a removed design').join(', ') : 'every design';
   return `<div class="card" id="sales-owner"><h3 class="card-title">Sales and discounts</h3>
+    ${f.editId ? `<div class="alert" style="display:block;" id="sale-editing" role="status">You're changing the sale "${esc(f.name || 'Untitled')}". Change anything below, then tap Save changes.</div>` : ''}
     <div class="field-help">A running sale puts a big shiny SALE sticker on its designs (on the gallery and the design page) and takes the discount off the price customers see and are quoted. Your own typed prices on an order are never changed.</div>
     <div class="row2"><div class="field"><label for="sale-name">Sale name</label><input type="text" id="sale-name" maxlength="60" value="${esc(f.name)}" placeholder="e.g. Holiday sale" oninput="state.saleForm.name = this.value" /></div>
       <fieldset class="field sale-kind-box"><legend>Take off</legend>
@@ -8330,9 +8331,9 @@ function renderSalesOwner() {
         ${(g.photos || [])[0] ? `<img src="${esc(g.photos[0])}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : '<span class="sale-tile-blank" aria-hidden="true"></span>'}
         <span class="sale-tile-name"><input type="checkbox" id="sale-d-${esc(g.id)}" ${f.designs.includes(g.id) ? 'checked' : ''} onchange="toggleSaleDesign('${esc(g.id)}', this.checked); this.closest('.sale-tile').classList.toggle('on', this.checked);" /> ${esc(g.title)}</span></label>`).join('')}</div>` : '<div class="field-help">Add designs first.</div>'}
     </fieldset>
-    <div style="margin-top:8px;"><button type="button" class="btn-sm" id="sale-add" onclick="addSale()">Add sale</button> <span class="field-help" id="sale-status" role="status"></span></div>
+    <div style="margin-top:8px;"><button type="button" class="btn-sm" id="sale-add" onclick="addSale()">${f.editId ? 'Save changes' : 'Add sale'}</button> ${f.editId ? '<button type="button" class="btn-sm" id="sale-cancel" onclick="cancelSaleEdit()">Cancel</button> ' : ''}<span class="field-help" id="sale-status" role="status"></span></div>
     ${list.length ? `<ul class="soon-owner-list">${list.map(x => `<li><div><strong>${esc(x.name)}</strong> · ${x.kind === 'amount' ? '$' + x.value + ' off' : x.value + '% off'} · ${esc(when(x))}<div class="field-help">${esc(names(x))}${saleRunning(x) ? ' · running now' : x.live === false ? ' · switched off' : ' · not running today'}</div></div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="btn-sm" onclick="toggleSale('${esc(x.id)}')">${x.live === false ? 'Turn on' : 'Turn off'}</button><button type="button" class="btn-sm danger" onclick="removeSale('${esc(x.id)}')">Remove</button></div></li>`).join('')}</ul>` : '<p class="field-help">No sales yet.</p>'}
+      <div style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="btn-sm" id="sale-edit-${esc(x.id)}" onclick="editSale('${esc(x.id)}')">Edit</button><button type="button" class="btn-sm" onclick="toggleSale('${esc(x.id)}')">${x.live === false ? 'Turn on' : 'Turn off'}</button><button type="button" class="btn-sm danger" onclick="removeSale('${esc(x.id)}')">Remove</button></div></li>`).join('')}</ul>` : '<p class="field-help">No sales yet.</p>'}
   </div>`;
 }
 function toggleSaleDesign(id, on) {
@@ -8350,9 +8351,23 @@ async function addSale() {
   if (!String(f.name).trim()) { say('Give the sale a name.'); return; }
   if (!(value > 0) || (f.kind === 'percent' && value > 90)) { say(f.kind === 'percent' ? 'Type a percent from 1 to 90.' : 'Type the dollars off.'); return; }
   if (f.starts && f.ends && f.ends < f.starts) { say('The end date is before the start date.'); return; }
-  const list = (state.settings.sales || []).concat([{ id: 'sale-' + Date.now().toString(36), name: f.name.trim(), kind: f.kind, value, designs: f.designs.slice(), starts: f.starts, ends: f.ends, live: true }]).slice(-20);
-  if (await saveSales(list)) { state.saleForm = { name: '', kind: 'percent', value: '', designs: [], starts: '', ends: '' }; render(); softNote('Sale added.'); }
+  const made = { name: f.name.trim(), kind: f.kind, value, designs: f.designs.slice(), starts: f.starts, ends: f.ends };
+  const old = f.editId && (state.settings.sales || []).find(x => x.id === f.editId);
+  const list = old
+    ? (state.settings.sales || []).map(x => x.id === f.editId ? { ...x, ...made } : x)
+    : (state.settings.sales || []).concat([{ id: 'sale-' + Date.now().toString(36), ...made, live: true }]).slice(-20);
+  if (await saveSales(list)) { state.saleForm = { name: '', kind: 'percent', value: '', designs: [], starts: '', ends: '' }; render(); softNote(old ? 'Sale changed.' : 'Sale added.'); }
 }
+// Edit: puts a sale back in the form above (same fields as adding one); Save changes keeps its on/off setting.
+function editSale(id) {
+  const x = (state.settings.sales || []).find(s => s.id === id);
+  if (!x) return;
+  state.saleForm = { editId: id, name: x.name, kind: x.kind === 'amount' ? 'amount' : 'percent', value: String(x.value), designs: (x.designs || []).slice(), starts: x.starts || '', ends: x.ends || '' };
+  render();
+  document.getElementById('sales-owner')?.scrollIntoView({ block: 'start' });
+  document.getElementById('sale-name')?.focus();
+}
+function cancelSaleEdit() { state.saleForm = { name: '', kind: 'percent', value: '', designs: [], starts: '', ends: '' }; render(); }
 function toggleSale(id) { saveSales((state.settings.sales || []).map(x => x.id === id ? { ...x, live: x.live === false } : x)); }
 function removeSale(id) { if (confirm('Remove this sale?')) saveSales((state.settings.sales || []).filter(x => x.id !== id)); }
 

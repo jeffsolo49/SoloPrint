@@ -3256,6 +3256,17 @@ const STATES = {
     await page.click('#sale-add');
     await page.waitForFunction(() => (state.settings.sales || []).length === 2);
     assert(db.settings.sales[1].kind === 'amount' && db.settings.sales[1].value === 5 && db.settings.sales[1].designs.join() === 'g1', JSON.stringify(db.settings.sales[1]));
+    // a sale can be changed afterwards
+    const sid = db.settings.sales[1].id;
+    await page.click(`#sale-edit-${sid}`);
+    assert(await page.inputValue('#sale-name') === 'Five off' && await page.inputValue('#sale-value') === '5' && await page.isChecked('#sale-kind-amount') && await page.isChecked('#sale-d-g1'), 'the sale fills the form');
+    await page.fill('#sale-name', 'Six off'); await page.fill('#sale-value', '6');
+    await page.click('#sale-add');
+    await page.waitForFunction(() => state.settings.sales[1].value === 6);
+    assert(db.settings.sales.length === 2 && db.settings.sales[1].id === sid && db.settings.sales[1].name === 'Six off' && db.settings.sales[1].live !== false, JSON.stringify(db.settings.sales));
+    await page.click(`#sale-edit-${sid}`);
+    await page.click('#sale-cancel');
+    assert(await page.inputValue('#sale-name') === '' && await page.locator('#sale-editing').count() === 0, 'cancel clears the form');
     assert(!page.errors.length && !cust.errors.length, page.errors.concat(cust.errors).join('; '));
     await cust.close();
     await page.close();
