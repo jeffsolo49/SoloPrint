@@ -2857,7 +2857,7 @@ function renderOwnerBatch(b) {
           <div class="job-title">${esc(b.clientName)} ${conversationChip(b.id)}</div>
           <div class="job-meta">${esc(orderTitle(b))} · <a href="mailto:${esc(b.clientEmail)}">${esc(b.clientEmail)}</a> · ${fmtShort(b.createdAt)}</div>
         </div>
-        ${renderOrderMenu(b, st)}
+        <div class="desk-head-actions">${canMarkPaid(b) ? `<button type="button" class="btn-sm btn-pay" id="mark-paid-${esc(b.id)}" onclick="deskMarkPaid('${esc(b.id)}')">Mark paid</button>` : ''}${renderOrderMenu(b, st)}</div>
       </div>
       <div class="desk-bar" aria-hidden="true">${DESK_STEPS.map((s, i) => `<i class="${i + 1 < st.n ? 'done' : i + 1 === st.n ? 'now' : ''}"></i>`).join('')}</div>
       ${b.designTerms && !beforeQuote(phase) ? `<div><span class="status quoted">${b.customerApprovedAt ? `Agreed to design terms ${esc(formatAustinTime(b.customerApprovedAt))}` : 'Design terms: waiting for them to agree'}</span></div>` : ''}
@@ -5555,6 +5555,32 @@ async function deskPayment(id, status) {
   }
   await upsertBatch(b);
   render();
+}
+// "Mark paid": one tap from any order that has a quote and isn't paid in full. Asks the amount (starts at what they owe), then whether to email a receipt.
+function canMarkPaid(b) {
+  const p = b.phase || 'estimate';
+  return !isPaidInFull(b) && !isTimedOut(b) && ['quote_sent', 'order_received', 'final_payment_needed', 'ready_to_ship'].includes(p) && b.items.every(itemPriced);
+}
+async function deskMarkPaid(id) {
+  const b = state.batches.find(x => x.id === id);
+  if (!b || !canMarkPaid(b)) return;
+  const start = Math.max(0, expectedPayment(b, 'payment_received'));
+  const typed = prompt(`How much did ${b.clientName || 'they'} pay in Venmo? (Starts at what they owe.)`, start.toFixed(2));
+  if (typed === null) return;
+  const amount = Math.round(parseFloat(String(typed).replace(/[$,\s]/g, '')) * 100) / 100;
+  if (!(amount > 0)) { alert('Type an amount like 45.00. Nothing was changed.'); return; }
+  const mail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(b.clientEmail || '')) && confirm(`Marking $${amount.toFixed(2)} as paid.\n\nPress OK to also email ${b.clientName || 'them'} a receipt, or Cancel to mark it paid without an email.`);
+  const now = new Date().toISOString();
+  b.quietEmails = { at: now, keys: mail ? [] : ['payment'] };
+  b.emailEdits = null;
+  b.paymentStatus = 'payment_received';
+  b.balancePaid = amount;
+  if (!b.balancePaidAt) b.balancePaidAt = now;
+  if (!b.paidAt) b.paidAt = now;
+  if (b.phase === 'final_payment_needed') { b.phase = 'ready_to_ship'; stampPhase(b, 'ready_to_ship'); }
+  await upsertBatch(b);
+  render();
+  softNote(`Marked $${amount.toFixed(2)} as paid.`);
 }
 async function deskPrinted(id) {
   const b = state.batches.find(x => x.id === id);

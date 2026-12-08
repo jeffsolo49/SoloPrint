@@ -1920,3 +1920,6 @@ html.jump-on .main:not(.owner-main) { scroll-margin-top: 76px; }
 .msg-help { margin-top: 10px; }
 .msg-help-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
 .msg-help-row .field { max-width: 150px; }
+
+.desk-head-actions { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; justify-content: flex-end; }
+.btn-pay { background: #1f7a3d; color: #fff; border-color: #1f7a3d; font-weight: 700; }
