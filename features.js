@@ -8347,6 +8347,9 @@ function saleFieldsFor(g, versionId, anyVersion) {
   const v = versionId ? (g.versions || []).find(x => x.id === versionId) : null;
   const list = featureOn('sales') ? (state.settings.sales || []).filter(x => saleRunning(x) && (!(x.designs || []).length || x.designs.includes(g.id))
     && (anyVersion || !((x.versions || {})[g.id] || []).length || (v && x.versions[g.id].includes(v.id)))) : [];
+  // "$ off each print": a pack of 4 gets it four times. (A version's own bundle discount is for the whole version.)
+  const each = v && v.count > 1 ? v.count : 1;
+  list.forEach((x, k) => { if (x.kind === 'amount' && each > 1) list[k] = { ...x, value: x.value * each }; });
   if (v && v.discount && v.discount.value > 0) list.push({ kind: v.discount.kind, value: v.discount.value, name: `${v.name} bundle` });
   if (!list.length) return {};
   const base = (v && v.price > 0 ? v.price : (Number(g.price) > 0 ? Number(g.price) : 20) * (v ? v.count || 1 : 1));   // to pick the better of a % and a $ discount
