@@ -2936,7 +2936,7 @@ const STATES = {
     await page.waitForFunction(i => isPaidInFull(state.batches.find(b => b.id === i)), id);
     const r = await page.evaluate(i => { const b = state.batches.find(x => x.id === i); return [b.balancePaid, b.quietEmails.keys.join()]; }, id);
     assert(r[0] > 0 && r[1] === '', JSON.stringify(r));   // the default dialogs accept: amount as offered, receipt emailed
-    assert(!(await page.$(`#mark-paid-${id}`)), 'button gone once paid');
+    await page.waitForSelector(`#mark-paid-${id}`, { state: 'detached', timeout: 5000 });   // button gone once paid
     await page.close();
   });
   await check('make 10 color ideas: works on any design, one color per group, never repeats', async () => {
