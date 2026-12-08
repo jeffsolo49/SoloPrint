@@ -2524,7 +2524,7 @@ const OWNER_WIKI = [
     steps: ['Every customer page ends with a footer: "Where\'s my order?", Shipping and timing, If something goes wrong, Privacy, and your contact details.', 'Settings > About, links & reviews > "Footer: contact and policy pages": type a contact email (optional) and read each policy page. I wrote starting text from how your shop works: change anything that is not how you want it. Untick "Show this page in the footer" to hide one. "Use the starting text again" puts mine back. Tap Save settings.', 'Size: edit a design, find "Size and material". Type Height, Width and Depth of the fully built design and pick inches or centimeters. Pick one of the design\'s photos to show them on (the labels are drawn on it), or "No photo (text only)".', 'Material: leave blank for PLA, or type another material for that design. Customers see "Material: PLA" on every design page.'], go: ['settings', 'about'] },
   { id: 'sales', area: 'Designs', title: 'Sales and discounts (shiny SALE sticker)', keys: 'sale discount sticker coupon percent off holiday price lower',
     steps: ['Designs > the "Sales and discounts" fold.', 'Type a name, pick Percent off or Dollars off each print, type the amount, optionally set start and end dates, and tick the designs (tick none for every design). Tap "Add sale".', 'While it runs, those designs show a big shiny SALE sticker on the gallery and the design page, and the price customers see and are quoted is lower. A price you typed yourself on an order is never changed.', '"Turn off" pauses a sale; "Remove" deletes it. Switch the whole thing off in Settings > Show / hide.'], go: ['gallery'] },
-  { id: 'swap-parts', area: 'Designs', title: 'Parts that replace each other (pick one)', keys: 'replacement swap choose one drawer layout configuration alternative option parts', steps: ['Designs > open the design > Parts.', 'On one of the alternatives (for example "Two drawers"), open the box "Customer picks only one of this and" and choose the other one ("One wide drawer"). Both are now a pick-one choice. For a third alternative, choose any part already in the choice. Optionally name the choice, like "Drawer layout".', 'Customers pick exactly one in the color picker area (round buttons under the choice name). It replaces the others in the order, the price and the emails. The first one is picked to start. A price on the part is added on set-price designs.'], go: ['gallery'] },
+  { id: 'swap-parts', area: 'Designs', title: 'Parts that replace each other (pick one)', keys: 'replacement swap choose one drawer layout configuration alternative option parts', steps: ['Designs > open the design > Parts.', 'On one of the alternatives (for example "Two drawers"), find "Customer picks only one of this and" and tick every other part it does not go with ("One wide drawer", "No drawers"...). As many as you like; they all become one pick-one choice. Optionally name the choice, like "Drawer layout".', 'Customers pick exactly one in the color picker area (round buttons under the choice name). It replaces the others in the order, the price and the emails. The first one is picked to start. A price on the part is added on set-price designs.'], go: ['gallery'] },
   { id: 'quick-find', area: 'Help', title: 'Find a page or setting (search bar)', keys: 'search find where lookup quick', steps: ['Under the top menu, tap "Find a page or setting" and type a word like deposit, stock or sale.', 'Tap a result to go straight to that page. Results marked (opens Help) show the step-by-step entry instead.'], go: ['help'] },
   { id: 'hidden-price', area: 'Settings', title: 'Flat fee and lowest price', keys: 'flat fee design flat fee per design base fee add price adjust minimum cheaper algorithm markup',
     steps: ['Settings > Prices and rules > "Prices": "Flat fee added to every print" is added to every calculated print, so raising it lifts every price by that much. Filament grams and print time stay the real numbers.', '"Flat fee and lowest price" > "Lowest price for one calculated print" stops anything from coming out cheaper than that (0 = no minimum).', 'To add a flat fee to one design only, open the design on Designs and fill in "Flat fee for this design only" (near the bottom of the form). It is added to the shop-wide flat fee, so $2 in Settings plus $1 on the design is $3. Customers only see the price, never the breakdown.', 'Quotes already sent keep the prices they were sent with. Designs with a set price and prices you type on an order are not changed by this.'], go: ['settings', 'prices'] },
@@ -3304,22 +3304,22 @@ function partGroupSummary(parts) {
 function formFolded(key) { return !!state.formOpen && state.formOpen[key] === false; }
 function openFormFold(key) { (state.formOpen = state.formOpen || {})[key] = true; render(); document.getElementById(`form-${key}`)?.scrollIntoView({ block: 'start' }); }
 function phoneFoldStart(parts, hasColorMap) { state.formOpen = matchMedia('(max-width: 700px)').matches ? { parts: (parts || []).length ? false : true, color: hasColorMap ? false : true } : {}; }
-// "Customer picks only one of this and ..." (owner Parts form): joins this part to the choice of the part picked, or makes a new choice
-// named "Choose one"; "Nothing" takes it out. A choice with just one part left is dropped. Customers still see the shared `swap` name.
-function setPartSwap(n, v, vi) {
-  const own = vi >= 0 ? state.galleryForm.versions[vi] : state.galleryForm, parts = (own && own.parts) || [], p = parts[n];
-  if (!p) return;
-  if (v === '') p.swap = '';
-  else {
-    const o = parts[Number(v)];
-    if (!o) return;
-    if (!o.swap) o.swap = parts.some(q => q.swap === 'Choose one') ? 'Choose one ' + (n + 1) : 'Choose one';
-    p.swap = o.swap;
-    p.optional = o.optional = true;   // choices are always add-ons
-  }
+// "Customer picks only one of this and ..." (owner Parts form): ticking a part puts it in the same pick-one choice as this one (any number
+// of parts; two choices that meet are merged); unticking takes that part out. A choice with just one part left is dropped.
+// Customers still see the shared `swap` name (new choices are called "Choose one").
+function setPartSwap(n, k, on, vi) {
+  const own = vi >= 0 ? state.galleryForm.versions[vi] : state.galleryForm, parts = (own && own.parts) || [], p = parts[n], q = parts[k];
+  if (!p || !q || p === q) return;
+  if (on) {
+    if (!p.swap && !q.swap) p.swap = q.swap = 'Choose one';
+    else if (!p.swap) p.swap = q.swap;
+    else if (!q.swap) q.swap = p.swap;
+    else if (p.swap !== q.swap) { const old = q.swap; parts.forEach(x => { if (x.swap === old) x.swap = p.swap; }); }
+    parts.forEach(x => { if (x.swap === p.swap) x.optional = true; });   // choices are always add-ons
+  } else if (q.swap === p.swap) q.swap = '';
   const count = {};
-  parts.forEach(q => { if (q.swap) count[q.swap] = (count[q.swap] || 0) + 1; });
-  parts.forEach(q => { if (q.swap && count[q.swap] < 2) q.swap = ''; });
+  parts.forEach(x => { if (x.swap) count[x.swap] = (count[x.swap] || 0) + 1; });
+  parts.forEach(x => { if (x.swap && count[x.swap] < 2) x.swap = ''; });
   render();
 }
 function renamePartSwap(n, text, vi) {
@@ -3352,14 +3352,11 @@ function renderDesignPartsForm(f, vi = -1) {
         <div class="field"><label for="${P}part-group-${n}">Grouped with other parts (optional)</label>
           <input type="text" id="${P}part-group-${n}" list="${P}part-group-list" value="${esc(p.group || '')}" maxlength="40" placeholder="e.g. Body" oninput="${L}[${n}].group = this.value" onchange="render()" />
           <div class="field-help">Give parts the same group name to lock them together: customers pick one color for the whole group and can't separate the parts. Pick a name you already used, or type a new one. Leave blank for a part on its own.</div></div>
-        ${own.parts.length > 1 ? `<div class="field"><label for="${P}part-swap-${n}">Customer picks only one of this and (optional)</label>
-          <select id="${P}part-swap-${n}" onchange="setPartSwap(${n}, this.value${V})">
-            <option value="">Nothing, it's a normal part</option>
-            ${own.parts.map((q, k) => k === n ? '' : `<option value="${k}" ${p.swap && q.swap === p.swap && k === own.parts.findIndex((x, j) => j !== n && x.swap === p.swap) ? 'selected' : ''}>${esc(q.name || 'Part ' + (k + 1))}</option>`).join('')}
-          </select>
-          <div class="field-help">Pick the part this one can't be ordered with, like "One wide drawer" for "Two drawers". Customers then get round buttons and choose exactly one; the first one in the list is chosen to start. A third alternative: pick any part already in the choice.</div>
+        ${own.parts.length > 1 ? `<fieldset class="field part-swap-box"><legend>Customer picks only one of this and (optional)</legend>
+          ${own.parts.map((q, k) => k === n ? '' : `<label class="special-order-check"><input type="checkbox" id="${P}part-swap-${n}-${k}" ${p.swap && q.swap === p.swap ? 'checked' : ''} onchange="setPartSwap(${n}, ${k}, this.checked${V})" /> ${esc(q.name || 'Part ' + (k + 1))}</label>`).join('')}
+          <div class="field-help">Tick every part this one can't be ordered with, like "One wide drawer" and "No drawers" for "Two drawers". As many as you like. Customers then get round buttons and choose exactly one; the first one in the list is chosen to start. Tick nothing for a normal part.</div>
           ${p.swap ? `<label for="${P}part-swapname-${n}" class="field-help">What the choice is called for customers (optional)</label>
-          <input type="text" id="${P}part-swapname-${n}" value="${esc(p.swap)}" maxlength="40" placeholder="e.g. Drawer layout" oninput="renamePartSwap(${n}, this.value${V})" />` : ''}</div>` : ''}
+          <input type="text" id="${P}part-swapname-${n}" value="${esc(p.swap)}" maxlength="40" placeholder="e.g. Drawer layout" oninput="renamePartSwap(${n}, this.value${V})" />` : ''}</fieldset>` : ''}
         <div class="field"><label for="${P}part-default-${n}">Starting color</label>
           <select id="${P}part-default-${n}" onchange="${L}[${n}].defaultColor = this.value">
             <option value="">White (default)</option>
