@@ -5413,12 +5413,49 @@ function renderOwnerConversation(b) {
   return `<details class="conversation" id="conv-${b.id}" open>
     <summary><strong>Messages and updates</strong> ${count ? `(${count})` : ''} ${conversationChip(b.id)}</summary>
     ${renderThread(feed, 'owner', b.clientName)}
-    <div class="field" style="margin-top:10px;"><label for="msg-text-${b.id}">Message to ${esc(b.clientName || 'the customer')}</label>
+    ${renderMessageHelp(b)}
+    <div class="field" style="margin-top:10px;"><label for="msg-text-${b.id}">Message to ${esc(b.clientName || 'the customer')} (just a message)</label>
       <textarea id="msg-text-${b.id}" class="autogrow" rows="3" spellcheck="true" maxlength="5000" placeholder="They get this by email and on their order page." oninput="state.msgDrafts['${b.id}'] = this.value; autoGrow(this)">${esc(draft)}</textarea>
-      <div class="field-help">Sends only your words, by email and on their order page. It never changes the order.</div></div>
+      <div class="field-help">Sends only your words, by email and on their order page. It never sends the quote, asks for payment or changes the order.</div></div>
     <div class="alert error" id="msg-err-${b.id}"></div>
-    <button class="btn-sm" type="button" id="msg-send-${b.id}" onclick="sendOwnerMessage('${b.id}')">Send message</button>
+    <button class="btn-sm" type="button" id="msg-send-${b.id}" onclick="sendOwnerMessage('${b.id}')">Send message only</button>
   </details>`;
+}
+// Above the message box: says what the box does NOT do, points to the real step button, and adds a Venmo link or the order link to the message.
+function renderMessageHelp(b) {
+  const id = esc(b.id), st = deskStep(b), priced = b.items.every(itemPriced);
+  const amt = priced ? Math.max(0, expectedPayment(b, 'payment_received')) : 0;
+  const stepWords = { quote: 'To send the quote (with its approve link), use the "Send quote" button at the top of this order.', confirm: 'To ask for payment, use "Confirm order" at the top of this order: its email has the Venmo link.', print: '', ship: '' }[st.key] || '';
+  return `<div class="msg-help" id="msg-help-${id}">
+    ${stepWords ? `<div class="alert" style="display:block;" id="msg-step-hint-${id}" role="status">${esc(stepWords)} <button type="button" class="btn-link" onclick="document.getElementById('order-${id}').scrollIntoView({ block: 'start' })">Go to the top</button></div>` : ''}
+    <div class="field-help"><strong>Add to your message:</strong></div>
+    <div class="msg-help-row">
+      <div class="field" style="margin:0;"><label for="msg-venmo-amt-${id}">Venmo amount ($)</label>
+        <input type="number" id="msg-venmo-amt-${id}" min="0" step="0.01" inputmode="decimal" value="${amt ? amt.toFixed(2) : ''}" placeholder="e.g. 25" /></div>
+      <button type="button" class="btn-sm" id="msg-add-venmo-${id}" onclick="msgInsertVenmo('${id}')">Add my Venmo link</button>
+      <button type="button" class="btn-sm" id="msg-add-order-${id}" onclick="msgInsertOrderLink('${id}')">Add their order page link</button>
+    </div></div>`;
+}
+function msgInsert(id, text) {
+  const el = document.getElementById(`msg-text-${id}`);
+  state.msgDrafts = state.msgDrafts || {};
+  const cur = el ? el.value : (state.msgDrafts[id] || '');
+  const next = cur.trim() ? cur.replace(/\s+$/, '') + '\n\n' + text : text;
+  state.msgDrafts[id] = next;
+  if (el) { el.value = next; autoGrow(el); el.focus(); }
+}
+function msgInsertVenmo(id) {
+  const b = (state.batches || []).find(x => x.id === id);
+  if (!b) return;
+  const amount = document.getElementById(`msg-venmo-amt-${id}`)?.value;
+  const url = venmoCustomUrl(amount, venmoNote(b, ''));
+  if (!url) { showAlert(`msg-err-${id}`, 'Type the Venmo amount first.', 'error'); return; }
+  showAlert(`msg-err-${id}`, '', 'error');
+  msgInsert(id, `Pay $${(Math.round(Number(amount) * 100) / 100).toFixed(2)} by Venmo: ${url}`);
+}
+function msgInsertOrderLink(id) {
+  const b = (state.batches || []).find(x => x.id === id);
+  if (b) msgInsert(id, `Your order page: ${orderLinkFor(b)}`);
 }
 async function sendOwnerMessage(jobId) {
   const text = String((state.msgDrafts || {})[jobId] || '').trim();
