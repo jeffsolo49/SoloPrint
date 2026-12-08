@@ -4345,6 +4345,8 @@ function cmCombosFor(g, choices) {
   // Customers see ideas whose colors are all in stock; the owner sees every idea.
   return curColorMap(g).combos.filter(c => c.name && (state.ownerUnlocked || Object.values(c.colors).every(k => keys.includes(k))));
 }
+// On the design page an add-on part (or the pick-one choices not picked) the customer hasn't chosen: its color box is left out.
+function partOffDesign(g, p) { return !!p.optional && !(p.swap ? swapChosen(g, p) : designOpts(g.id).include[p.id]); }
 function cmShown(g) { return featureOn('colorIdeas') && featureOn('designParts') && curParts(g).length > 0 && cmUsable(curColorMap(g)); }
 function cmViewColors(id) {
   const g = state.gallery.find(x => x.id === id);
@@ -4371,10 +4373,10 @@ function renderColorIdeas(g) {
       ${combos.map(c => `<button type="button" class="btn-sm" id="cm-pick-${esc(c.id)}" aria-pressed="${v.pick === c.id}" onclick="setCmPick('${esc(g.id)}', '${esc(c.id)}')">${esc(c.name)}</button>`).join('')}
       ${cmSavedFor(g.id).map(s => `<button type="button" class="btn-sm" id="cm-pick-s-${esc(s.id)}" aria-pressed="${v.pick === `s-${s.id}`}" onclick="setCmPick('${esc(g.id)}', 's-${esc(s.id)}')">${esc(s.name)} (mine)</button>`).join('')}
     </div>
-    ${curColorMap(g).regions.some(r => r.part) ? `<div class="cm-own">${curParts(g).map((p, k) => p.group && curParts(g).findIndex(q => q.group === p.group) !== k ? '' : `<div class="field"><label for="cm-own-${k}">${esc(p.group || p.name)}${p.group ? ` (${esc(curParts(g).filter(q => q.group === p.group).map(q => q.name).join(', '))})` : ''}${cmMissing(g.colorMap, [p]).length ? ' (not shown in the picture)' : ''}</label>
+    ${curColorMap(g).regions.some(r => r.part) ? `<div class="cm-own">${curParts(g).map((p, k) => partOffDesign(g, p) || (p.group && curParts(g).findIndex(q => q.group === p.group) !== k) ? '' : `<div class="field"><label for="cm-own-${k}">${esc(p.group || p.name)}${p.group ? ` (${esc(curParts(g).filter(q => q.group === p.group).map(q => q.name).join(', '))})` : ''}${cmMissing(g.colorMap, [p]).length ? ' (not shown in the picture)' : ''}</label>
       <div class="color-pick">${colorDot(colors[p.id])}<select id="cm-own-${k}" class="color-select" style="${colorTextStyle(colors[p.id])}" onchange="setCmOwn('${esc(g.id)}', '${esc(p.id)}', this.value, ${k})">
         ${partChoicesFor(curParts(g), p, null, choices).map(c => `<option value="${esc(c.key)}" style="${colorTextStyle(c.key)}" ${c.key === colors[p.id] ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
-      </select></div></div>`).join('')}</div>` : cmLegend(curParts(g), colors, curColorMap(g))}
+      </select></div></div>`).join('')}</div>` : cmLegend(curParts(g).filter(p => !partOffDesign(g, p)), colors, curColorMap(g))}
     </div></div>
     ${renderCmSaveTools(g, v, colors)}
     <button class="btn-sm btn-buy" type="button" id="cm-request" onclick="requestGalleryItem('${esc(g.id)}', cmViewColors('${esc(g.id)}'))">${esc(t('colorIdeasRequest'))}</button>
