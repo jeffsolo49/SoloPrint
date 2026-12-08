@@ -4073,7 +4073,7 @@ function renderWorkPrice(g) {
   return `${picker}<div class="job-divider" style="margin:6px 0 14px;"></div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
           <div>
-            <div class="gallery-price">$${price.toFixed(2)} <span class="gallery-meta">${galleryPriceLabel(g)}</span></div>
+            <div class="gallery-price">${priceWithSale(g, price, colors, opts)} <span class="gallery-meta">${galleryPriceLabel(g)}</span></div>
             ${g.price > 0 ? '' : `<div class="gallery-meta">${colors ? 'In the colors picked above' : (g.parts || []).length ? 'In the starting colors below; your color choices can change it' : `${esc(filamentLabel(designEstimateItem(g, null, opts)))}`}${g.minutes ? ` · about ${fmtTime(g.minutes)} to print` : ''}</div>`}
           </div>
           <button class="btn-sm btn-buy" type="button" onclick="requestGalleryItem('${esc(g.id)}', cmViewColors('${esc(g.id)}'))">${esc(requestLabel(g))}</button>
@@ -4170,7 +4170,7 @@ function renderGalleryTab() {
           ${g.preorder && g.preorderReady ? `<div class="gallery-meta">Expected: ${esc(g.preorderReady)}</div>` : ''}
           ${accessoryDesigns(g).length ? '<div class="gallery-meta">Accessories available</div>' : ''}
           <div class="gallery-desc">${esc(writeupExcerpt(g.description))}</div>
-          ${price !== null ? `<div class="gallery-price">$${price.toFixed(2)} <span class="gallery-meta">${galleryPriceLabel(g)}</span></div>` : ''}
+          ${price !== null ? `<div class="gallery-price">${priceWithSale(g, price)} <span class="gallery-meta">${galleryPriceLabel(g)}</span></div>` : ''}
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button class="btn-sm" type="button" onclick="openWork('${esc(g.id)}')">Read more</button>
             ${price !== null || g.preorder || (g.versions || []).length ? `<button class="btn-sm btn-buy" type="button" onclick="requestGalleryItem('${esc(g.id)}')">${esc(requestLabel(g))}</button>` : ''}

@@ -8351,6 +8351,20 @@ function saleFieldsFor(g, versionId, anyVersion) {
   const best = list.slice().sort((a, b) => worth(b) - worth(a))[0];
   return best.kind === 'amount' ? { salePct: 0, saleOff: best.value, saleName: best.name } : { salePct: best.value, saleOff: 0, saleName: best.name };
 }
+// The price before any sale (shown crossed out beside the lower price).
+function designWasPrice(g, colors, opts) {
+  const saved = state.settings.sales;
+  state.settings.sales = [];
+  try { return designEstimate({ ...g, versions: (g.versions || []).map(v => ({ ...v, discount: null })) }, colors, opts); } finally { state.settings.sales = saved; }
+}
+// Card and design-page price: "$20.00" crossed out when a sale lowers it, then the price to pay.
+function priceWithSale(g, price, colors, opts) {
+  if (price === null) return '';
+  const was = designWasPrice(g, colors, opts);
+  const some = !(was > price + 0.004) && (g.versions || []).some(v => { const x = saleFieldsFor(g, v.id); return x.salePct || x.saleOff; });
+  if (some) return `$${price.toFixed(2)} <span class="version-save">Sale on some versions</span>`;
+  return (was !== null && was > price + 0.004 ? `<s class="price-was"><span class="sr-only">Was </span>$${was.toFixed(2)}</s> ` : '') + `$${price.toFixed(2)}`;
+}
 function saleLabel(f) { return f.salePct ? `${Math.round(f.salePct)}% OFF` : `$${Number(f.saleOff).toFixed(Number(f.saleOff) % 1 ? 2 : 0)} OFF`; }
 function renderSaleSticker(g, inline) {
   const f = saleFieldsFor(g, null, true);
