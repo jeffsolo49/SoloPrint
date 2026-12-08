@@ -4073,7 +4073,7 @@ function renderWorkPrice(g) {
   return `${picker}<div class="job-divider" style="margin:6px 0 14px;"></div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
           <div>
-            <div class="gallery-price">${priceWithSale(g, price, colors, opts)} <span class="gallery-meta">${galleryPriceLabel(g)}</span></div>
+            <div class="gallery-price">${priceWithSale(g, price, colors, opts)} <span class="gallery-meta">${galleryPriceLabel(g, opts)}</span></div>
             ${g.price > 0 ? '' : `<div class="gallery-meta">${colors ? 'In the colors picked above' : (g.parts || []).length ? 'In the starting colors below; your color choices can change it' : `${esc(filamentLabel(designEstimateItem(g, null, opts)))}`}${g.minutes ? ` · about ${fmtTime(g.minutes)} to print` : ''}</div>`}
           </div>
           <button class="btn-sm btn-buy" type="button" onclick="requestGalleryItem('${esc(g.id)}', cmViewColors('${esc(g.id)}'))">${esc(requestLabel(g))}</button>
@@ -4092,7 +4092,11 @@ function showWorkPhoto(id, n) {
 // The price shown for a design: its set price, else the estimate a customer gets for it as it starts
 // (its color or White, parts in their starting colors, each color at its own price per gram).
 function galleryPrice(g) { return designEstimate(g); }
-function galleryPriceLabel(g) { return g.price > 0 ? 'each' : 'each · automated estimate'; }
+function galleryPriceLabel(g, opts) {
+  const v = opts && opts.version && (g.versions || []).length ? versionOf(g, opts.version) : null;
+  const what = v && v.count > 1 ? `for the ${v.name} (${v.count} items)` : "each";
+  return g.price > 0 || (v && v.price > 0) ? what : `${what} · automated estimate`;
+}
 
 async function loadGallery() {
   try {

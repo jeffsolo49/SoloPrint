@@ -4380,7 +4380,7 @@ function renderColorIdeas(g) {
     ${versionEditionPickers(g, designOpts(g.id))}
     <div class="cm-layout"><div class="cm-photo-col">${cmSides(g, designOpts(g.id).version) ? `<div class="cm-sides" role="group" aria-label="Which side">${[['', 'Front'], ['back', 'Back']].map(([sd, lb]) => `<button type="button" class="btn-sm ${(designOpts(g.id).side || '') === sd ? 'on' : ''}" id="cm-side-${sd || 'front'}" aria-pressed="${(designOpts(g.id).side || '') === sd}" onclick="setCmSide('${esc(g.id)}', '${sd}')">${lb}</button>`).join('')}</div>` : ''}${(combos.find(c => c.id === v.pick) || {}).photo ? `<img class="cm-canvas cm-photo" src="${esc(combos.find(c => c.id === v.pick).photo)}" alt="${esc(`${g.title}: ${cmDescribe(g.parts, colors)}`)}" referrerpolicy="no-referrer" />` : cmCanvas(cmMapFor(g, designOpts(g.id).version, designOpts(g.id).side), g.parts, colors, `${g.title}: ${cmDescribe(g.parts, colors)}`, '', -1, p => partOffDesign(g, p))}</div>
     <div class="cm-controls">
-    ${price !== null ? `<div class="cm-price live-price" id="cm-price" aria-live="polite"><div class="live-price-row"><span class="gallery-price">$${price.toFixed(2)}</span> <span class="gallery-meta">${galleryPriceLabel(g)}, in these colors</span></div>
+    ${price !== null ? `<div class="cm-price live-price" id="cm-price" aria-live="polite"><div class="live-price-row"><span class="gallery-price">$${price.toFixed(2)}</span> <span class="gallery-meta">${galleryPriceLabel(g, opts)}, in these colors</span></div>
       ${g.price > 0 ? '' : renderColorLines(item, item.grams, currentRules())}</div>` : ''}
     <div class="cm-picks" role="group" aria-label="${esc(t('colorIdeasTitle'))}">
       ${v.pick === 'own' ? '<span class="cm-own-tag">Your own colors</span>' : ''}
