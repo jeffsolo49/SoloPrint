@@ -3295,6 +3295,9 @@ const STATES = {
     assert(/25% OFF/.test(await cust.textContent('.sale-sticker')), 'sticker text');
     const price = await cust.evaluate(() => designEstimate(state.gallery.find(g => g.id === 'g1')));
     assert(Math.abs(price - 15) < 1e-9, 'sale price ' + price);
+    // the gallery card shows the sale: the old price crossed out and the lower one
+    await cust.waitForSelector('.gallery-card .price-was');
+    assert(/20\.00/.test(await cust.textContent('.gallery-card .price-was')) && /15\.00/.test(await cust.textContent('.gallery-card .gallery-price')), 'card shows was and now');
     await cust.evaluate(() => openWork('g1'));
     await cust.waitForSelector('#work-detail .sale-sticker');
     // by dollars: pick "Dollars" and tick a design from the picture tiles
