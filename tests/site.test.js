@@ -2875,6 +2875,24 @@ const STATES = {
     assert(!page.errors.length, page.errors.join('; '));
     await page.close();
   });
+  await check('color areas: one area can apply to several parts, and the picture uses the part that is in the order', async () => {
+    const db = fixtures();
+    db.gallery.g2.data.parts = [{ id: 'p1', name: 'Plate', grams: 30 }, { id: 'p2', name: 'Letters', grams: 5 }];
+    const page = await open(db);
+    await page.evaluate(asOwner('gallery'));
+    await page.evaluate(() => { editGalleryItem('g2'); state.galleryForm.colorMap = { photo: 'https://img.test/cm.png', regions: [{ hexes: ['#c89c00'], part: 'p1' }, { hexes: ['#0a3c80'], part: '' }], combos: [] }; render(); });
+    await page.waitForSelector('#cm-also-0-p2');
+    assert(!(await page.$('#cm-also-1-p1')), 'no ticks on an area that is not a part');
+    await page.check('#cm-also-0-p2');
+    await page.waitForFunction(() => /Letters 1 area/.test(document.querySelector('#cm-live').textContent.replace(/\s+/g, ' ')));
+    const r = await page.evaluate(() => cleanColorMap(state.galleryForm.colorMap, cleanDesignParts(state.galleryForm.parts)).regions[0].also);
+    assert(JSON.stringify(r) === '["p2"]', JSON.stringify(r));
+    const pick = await page.evaluate(() => { const m = state.galleryForm.colorMap, parts = cleanDesignParts(state.galleryForm.parts); return [cmRegionPart(m.regions[0], parts, p => p.id === 'p1'), cmRegionPart(m.regions[0], parts, null)]; });
+    assert(pick[0] === 'p2' && pick[1] === 'p1', JSON.stringify(pick));
+    assert(/representative preview/.test(await page.evaluate(() => t('colorIdeasNote'))), 'note');
+    assert(!page.errors.length, page.errors.join('; '));
+    await page.close();
+  });
   await check('make 10 color ideas: works on any design, one color per group, never repeats', async () => {
     const db = fixtures();
     db.settings.colors = ['Red', 'Green', 'Blue', 'Black', 'White', 'Orange', 'Gold', 'Purple', 'Brown', 'Beige', 'Teal', 'Silver'].map(n => ({ id: n.toLowerCase(), name: n, hex: '#808080' }));

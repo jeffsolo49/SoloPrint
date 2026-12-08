@@ -2545,7 +2545,7 @@ const OWNER_WIKI = [
   { id: 'design-parts', area: 'Designs', title: 'Parts, add-ons and each part\'s color', keys: 'parts optional add-on stand price minutes default color',
     steps: ['In a design, add each part with its grams and starting color.', 'Tick "Optional add-on" for extras customers can choose (like a stand). Give it a price (for set-price designs) and extra print time.', 'Customers tick add-ons on the design page and pick a color per part.'], go: ['gallery'] },
   { id: 'color-map', area: 'Designs', title: 'Color ideas photo: show the design in any colors', keys: 'color ideas photo picture areas recolor background not a part join',
-    steps: ['In a design, under "Color ideas photo", tap "Upload picture" (a picture where each part is a different solid color works best).', 'No picture yet? Open "Make the picture from 3D files (STL or 3MF)", choose one STL per part or a 3MF, switch off any part you want kept private (a clip, a mechanism), move the Detail slider left to simplify small features, and tap "Use these pictures". The files are read on your device only and are never uploaded; parts and areas are matched for you.', 'For each found area, pick which part it is. Leave the background and shadows as "Not a part". A red warning means an area looks like the background.', 'Use Join to put areas of one part together, or "Areas not split right?" to find fewer or more areas.', 'Add color ideas with "+ Add a color idea", "Re-use color ideas from another design" (copies its ideas, matching part names), "Make 10 color ideas for me" (named schemes from your colors, one color per group, respecting Limit colors) or "Paste several color ideas at once" (Name, color, color per line).'], go: ['gallery'] },
+    steps: ['In a design, under "Color ideas photo", tap "Upload picture" (a picture where each part is a different solid color works best).', 'No picture yet? Open "Make the picture from 3D files (STL or 3MF)", choose one STL per part or a 3MF, switch off any part you want kept private (a clip, a mechanism), move the Detail slider left to simplify small features, and tap "Use these pictures". The files are read on your device only and are never uploaded; parts and areas are matched for you.', 'For each found area, pick which part it is. Leave the background and shadows as "Not a part". A red warning means an area looks like the background.', 'An area that belongs to several parts (like paws shared by \"Dog Paw\", \"Cat Paw\" and \"Both Paws\"): set it to one part, then tick \"Apply to ... too\" for each other part. The picture paints it with whichever of those parts is in the customer\'s order.', 'Use Join to put areas of one part together, or "Areas not split right?" to find fewer or more areas.', 'Add color ideas with "+ Add a color idea", "Re-use color ideas from another design" (copies its ideas, matching part names), "Make 10 color ideas for me" (named schemes from your colors, one color per group, respecting Limit colors) or "Paste several color ideas at once" (Name, color, color per line).'], go: ['gallery'] },
   { id: 'color-inbox', area: 'Designs', title: 'Color ideas customers send in', keys: 'color idea submitted inbox publish dismiss rename suggestion',
     steps: ['New ideas show on the bell. Tap one, or open Designs.', 'In "Color ideas people sent in", change the name if you like, then "Publish for everyone" or "Dismiss".'], go: ['gallery'] },
   { id: 'calculator', area: 'Designs', title: 'Price calculator, saved models and comparing links', keys: 'calculator models saved library compare several links makerworld price check',
@@ -3518,7 +3518,7 @@ const SITE_TEXT = [
     ['logoCheckbox', 'Request form: company logo tick box ({price} = the logo price)', 'Add my company logo (+{price} each)'],
     ['colorFeeNote', 'Request form: note about the extra colors charge ({free} = colors included, {price} = the charge from Prices)', 'Up to {free} colors are included. Using more than {free} colors adds {price} per print, because each extra color means more color changes and more work on every print.'],
     ['colorIdeasTitle', 'Design page: color ideas heading', 'Color ideas'],
-    ['colorIdeasNote', 'Design page: under the color ideas heading', 'This design repainted in other colors, to help you choose. Colors on a screen are close, not exact.'],
+    ['colorIdeasNote', 'Design page: under the color ideas heading', 'This design repainted in other colors, to help you choose. The colors shown are a representative preview, not exact, and the model will match the colors you choose in your order.'],
     ['colorIdeasOwn', 'Design page: button to pick your own colors', 'Pick your own'],
     ['colorIdeasRequest', 'Design page: the main order button under color ideas', 'Create Order'],
     ['checkoutPayButton', 'Pay at checkout: the Venmo button ({amount} = the automated price)', 'Pay {amount} by Venmo now'],
@@ -3528,7 +3528,7 @@ const SITE_TEXT = [
     ['depositStep2', 'Deposit step 2', 'I look it over and send you a quote with the final price.'],
     ['depositStep3', 'Order step 3 ({shippingFee} = the shipping deposit from Settings > Prices)', 'Tap "Looks good" on your quote. I email you one Venmo link for the full price (plus a ${shippingFee} shipping deposit if it ships; the unused part is refunded).'],
     ['depositStep4', 'Order step 4', 'Pay with Venmo. Your place in line starts when it arrives, and then I print it. A full refund is yours until printing starts.'],
-    ['colorIdeasYours', 'Request form: under the picture of their colors', 'Your colors on this design. Colors on a screen are close, not exact.'],
+    ['colorIdeasYours', 'Request form: under the picture of their colors', 'Your colors on this design. The colors shown are a representative preview, not exact, and the model will match the colors you choose.'],
   ]],
   ['Order steps customers see', [
     ['step_estimate', 'Step 1 name', 'Request Received'],
@@ -4100,7 +4100,8 @@ function cleanColorMap(m, parts) {
   const ids = (parts || []).map(p => p.id);
   const regions = (Array.isArray(m.regions) ? m.regions : []).slice(0, 16).map(r => ({
     hexes: (r && Array.isArray(r.hexes) ? r.hexes : [r && r.hex]).filter(h => /^#[0-9a-f]{6}$/i.test(String(h))).slice(0, 16).map(h => h.toLowerCase()),
-    part: r && ids.includes(r.part) ? r.part : ''
+    part: r && ids.includes(r.part) ? r.part : '',
+    also: r && Array.isArray(r.also) && ids.includes(r.part) ? [...new Set(r.also.filter(x => ids.includes(x) && x !== r.part))].slice(0, 12) : []   // other parts that use this same area
   })).filter(r => r.hexes.length);
   const combos = (Array.isArray(m.combos) ? m.combos : []).slice(0, 16).map((c, n) => {
     const colors = {};
@@ -4134,11 +4135,18 @@ function cmPartColors(parts, chosen, choices) {
 }
 function cmUsable(m) { return !!(m && (m.regions.some(r => r.part) || m.combos.some(c => c.photo))); }
 function cmHexes(m) { return m.regions.flatMap(r => r.hexes); }
-function cmCanvas(m, parts, colors, label, cls = '', focus = -1) {
-  const on = r => r.part && parts.some(p => p.id === r.part);
+// The part an area is painted as: its own part, or (when several parts share the area) the first of them that is in the order.
+// `off(part)` says a part is not in this order (an unticked add-on, the pick-one choice not chosen).
+function cmRegionPart(r, parts, off) {
+  const ids = [r.part].concat(r.also || []).filter(id => id && parts.some(p => p.id === id));
+  return ids.find(id => !(off && off(parts.find(p => p.id === id)))) || ids[0] || '';
+}
+function cmCanvas(m, parts, colors, label, cls = '', focus = -1, off = null) {
+  const rp = r => cmRegionPart(r, parts, off);
+  const on = r => !!rp(r);
   const hx = v => (/^#[0-9a-f]{6}$/i.test(String(v)) ? v : cmColor(v).hex);   // a color key, or a plain #rrggbb
-  const targets = m.regions.flatMap(r => r.hexes.map(() => (on(r) ? hx(colors[r.part]) : null)));
-  const groups = m.regions.flatMap(r => r.hexes.map(() => (on(r) ? parts.findIndex(p => p.id === r.part) : -1)));
+  const targets = m.regions.flatMap(r => r.hexes.map(() => (on(r) ? hx(colors[rp(r)]) : null)));
+  const groups = m.regions.flatMap(r => r.hexes.map(() => (on(r) ? parts.findIndex(p => p.id === rp(r)) : -1)));
   return `<canvas class="cm-canvas ${cls}" data-cm="${esc(JSON.stringify({ photo: m.photo, hexes: cmHexes(m), targets, groups, ...(focus >= 0 ? { focus } : {}) }))}" role="img" aria-label="${esc(label)}"></canvas>`;
 }
 // Each part's reference lightness: the average of its colors, weighted by how much of the picture each covers.
@@ -4169,7 +4177,7 @@ function colorTextStyle(key) {
 // A big dot in the true color (real black included) beside each color picker.
 function colorDot(key) { return `<span class="color-dot" style="background:${esc(cmColor(key).hex)}" aria-hidden="true"></span>`; }
 // Parts with no area in the picture (like a copied set before a picture shows it): their color can't be shown.
-function cmMissing(m, parts) { return parts.filter(p => !m.regions.some(r => r.part === p.id)); }
+function cmMissing(m, parts) { return parts.filter(p => !m.regions.some(r => r.part === p.id || (r.also || []).includes(p.id))); }
 function cmLegend(parts, colors, m) {
   const missing = cmMissing(m, parts).map(p => p.id);
   return `<ul class="cm-legend">${parts.map(p => { const c = cmColor(colors[p.id]); return `<li><span class="swatch" style="background:${esc(c.hex)}" aria-hidden="true"></span>${esc(p.name)}: <span class="color-name" style="${colorTextStyle(colors[p.id])}">${esc(c.name)}</span>${missing.includes(p.id) ? ' <span class="gallery-meta">(not shown in the picture)</span>' : ''}</li>`; }).join('')}</ul>`;
@@ -4364,7 +4372,7 @@ function renderColorIdeas(g) {
     <h3 class="card-title">${esc(t('colorIdeasTitle'))}</h3>
     <div class="field-help" style="margin-bottom:10px;">${esc(t('colorIdeasNote'))}</div>
     ${versionEditionPickers(g, designOpts(g.id))}
-    <div class="cm-layout"><div class="cm-photo-col">${cmSides(g, designOpts(g.id).version) ? `<div class="cm-sides" role="group" aria-label="Which side">${[['', 'Front'], ['back', 'Back']].map(([sd, lb]) => `<button type="button" class="btn-sm ${(designOpts(g.id).side || '') === sd ? 'on' : ''}" id="cm-side-${sd || 'front'}" aria-pressed="${(designOpts(g.id).side || '') === sd}" onclick="setCmSide('${esc(g.id)}', '${sd}')">${lb}</button>`).join('')}</div>` : ''}${(combos.find(c => c.id === v.pick) || {}).photo ? `<img class="cm-canvas cm-photo" src="${esc(combos.find(c => c.id === v.pick).photo)}" alt="${esc(`${g.title}: ${cmDescribe(g.parts, colors)}`)}" referrerpolicy="no-referrer" />` : cmCanvas(cmMapFor(g, designOpts(g.id).version, designOpts(g.id).side), g.parts, colors, `${g.title}: ${cmDescribe(g.parts, colors)}`)}</div>
+    <div class="cm-layout"><div class="cm-photo-col">${cmSides(g, designOpts(g.id).version) ? `<div class="cm-sides" role="group" aria-label="Which side">${[['', 'Front'], ['back', 'Back']].map(([sd, lb]) => `<button type="button" class="btn-sm ${(designOpts(g.id).side || '') === sd ? 'on' : ''}" id="cm-side-${sd || 'front'}" aria-pressed="${(designOpts(g.id).side || '') === sd}" onclick="setCmSide('${esc(g.id)}', '${sd}')">${lb}</button>`).join('')}</div>` : ''}${(combos.find(c => c.id === v.pick) || {}).photo ? `<img class="cm-canvas cm-photo" src="${esc(combos.find(c => c.id === v.pick).photo)}" alt="${esc(`${g.title}: ${cmDescribe(g.parts, colors)}`)}" referrerpolicy="no-referrer" />` : cmCanvas(cmMapFor(g, designOpts(g.id).version, designOpts(g.id).side), g.parts, colors, `${g.title}: ${cmDescribe(g.parts, colors)}`, '', -1, p => partOffDesign(g, p))}</div>
     <div class="cm-controls">
     ${price !== null ? `<div class="cm-price live-price" id="cm-price" aria-live="polite"><div class="live-price-row"><span class="gallery-price">$${price.toFixed(2)}</span> <span class="gallery-meta">${galleryPriceLabel(g)}, in these colors</span></div>
       ${g.price > 0 ? '' : renderColorLines(item, item.grams, currentRules())}</div>` : ''}
@@ -4700,7 +4708,7 @@ function cmRequestPreview(item) {
   if (!g || !cmUsable(curColorMap(g, item.versionId))) return '';
   const parts = item.designParts || [];
   const colors = Object.fromEntries(parts.map(p => [p.id, p.colorId]));
-  return `<div class="cm-request">${cmCanvas(cmMapFor(g, item.versionId, ''), parts, colors, `${g.title}: ${cmDescribe(parts, colors)}`, 'cm-small')}
+  return `<div class="cm-request">${cmCanvas(cmMapFor(g, item.versionId, ''), parts, colors, `${g.title}: ${cmDescribe(parts, colors)}`, 'cm-small', -1, p => !!p.optional && !p.include)}
     <div class="field-help">${esc(t('colorIdeasYours'))}</div></div>`;
 }
 
@@ -4735,6 +4743,7 @@ function renderColorMapForm(f) {
             <option value="">Not a part (leave as is)</option>
             ${parts.map(p => `<option value="${esc(p.id)}" ${p.id === r.part ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
           </select>
+          ${r.part && parts.length > 1 ? `<div class="cm-also">${parts.filter(p => p.id !== r.part).map(p => `<label class="special-order-check"><input type="checkbox" id="cm-also-${k}-${esc(p.id)}" ${(r.also || []).includes(p.id) ? 'checked' : ''} onchange="setCmAlso(${k}, '${esc(p.id)}', this.checked)" /> Apply to ${esc(p.name)} too</label>`).join('')}</div>` : ''}
           <div class="cm-region-actions">
             <label class="special-order-check"><input type="checkbox" id="cm-join-${k}" ${(state.cmJoin || []).includes(k) ? 'checked' : ''} onchange="toggleCmJoin(${k}, this.checked)" /> Join</label>
             ${r.hexes.length > 1 ? `<button type="button" class="btn-sm" id="cm-split-${k}" onclick="splitCmRegion(${k})">Split apart</button>` : ''}
@@ -4806,6 +4815,7 @@ function joinCmRegions() {
     const r = m.regions[k];
     into.hexes = into.hexes.concat(r.hexes);
     into.part = into.part || r.part;
+    into.also = [...new Set((into.also || []).concat(r.also || []))].filter(x => x !== into.part);
     if (r.share || into.share) into.share = (into.share || 0) + (r.share || 0);
   });
   m.regions = m.regions.filter((r, k) => !picked.slice(1).includes(k));
@@ -4819,7 +4829,7 @@ function splitCmRegion(k) {
   const r = m && m.regions[k];
   if (!r || r.hexes.length < 2) return;
   state.cmJoin = [];
-  m.regions.splice(k, 1, ...r.hexes.map(h => ({ hexes: [h], part: r.part })));
+  m.regions.splice(k, 1, ...r.hexes.map(h => ({ hexes: [h], part: r.part, also: (r.also || []).slice() })));
   render();
   const s = document.getElementById('cm-status');
   if (s) s.textContent = `Split Area ${k + 1} into ${r.hexes.length} areas.`;
@@ -4831,7 +4841,7 @@ const CM_MATCH_COLORS = ['#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4', 
 function renderCmLive(m, parts, choices, f) {
   const mode = state.cmLive === 'start' ? 'start' : 'parts';
   const colors = mode === 'start' ? cmPartColors(parts, {}, choices) : Object.fromEntries(parts.map((p, i) => [p.id, CM_MATCH_COLORS[i % CM_MATCH_COLORS.length]]));
-  const count = id => m.regions.filter(r => r.part === id).length, none = m.regions.filter(r => !r.part || !parts.some(p => p.id === r.part)).length;
+  const count = id => m.regions.filter(r => r.part === id || (r.part && (r.also || []).includes(id))).length, none = m.regions.filter(r => !r.part || !parts.some(p => p.id === r.part)).length;
   return `<aside class="cm-live" id="cm-live" aria-label="Live preview of the matched parts">
     <div class="cm-live-head"><strong>Live preview</strong>
       <div class="cm-live-toggle" role="group" aria-label="Preview colors">
@@ -4843,10 +4853,20 @@ function renderCmLive(m, parts, choices, f) {
   </aside>`;
 }
 function setCmLive(mode) { state.cmLive = mode === 'start' ? 'start' : 'parts'; render(); document.querySelector('.cm-live-toggle button[aria-pressed="false"]')?.focus(); }
+// "Apply to <part> too": the same area is also that part (like a paw that belongs to Dog Paw, Cat Paw and Both Paws).
+function setCmAlso(k, partId, on) {
+  const m = state.galleryForm && state.galleryForm.colorMap;
+  if (!m || !m.regions[k]) return;
+  const r = m.regions[k];
+  r.also = (r.also || []).filter(x => x !== partId).concat(on ? [partId] : []);
+  render();
+  document.getElementById(`cm-also-${k}-${partId}`)?.focus();
+}
 function setCmRegion(k, partId) {
   const m = state.galleryForm && state.galleryForm.colorMap;
   if (!m || !m.regions[k]) return;
   m.regions[k].part = partId;
+  m.regions[k].also = (m.regions[k].also || []).filter(x => x !== partId);
   render();
   document.getElementById(`cm-region-${k}`)?.focus();
 }
@@ -5116,7 +5136,7 @@ async function redoColorAreas(detail) {
   if (!pixels) { const s = document.getElementById('cm-status'); if (s) s.textContent = "Couldn't read the picture. Try uploading it again."; return; }
   const old = m.regions;
   state.cmJoin = [];
-  m.regions = findColorRegions(pixels, detail).map(r => ({ hexes: [r.hex], share: r.share, part: (old.find(o => o.hexes.includes(r.hex)) || {}).part || '' }));
+  m.regions = findColorRegions(pixels, detail).map(r => ({ hexes: [r.hex], share: r.share, part: (old.find(o => o.hexes.includes(r.hex)) || {}).part || '', also: ((old.find(o => o.hexes.includes(r.hex)) || {}).also || []).slice() }));
   render();
   const s = document.getElementById('cm-status');
   if (s) s.textContent = `Found ${m.regions.length} colored areas.`;
