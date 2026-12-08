@@ -1078,6 +1078,23 @@ const STATES = {
     assert((await page.inputValue('#part-color-0-0')) === 'white' && (await page.inputValue('#part-color-0-1')) === 'red', 'parts should start White and in the owner\'s starting color');
     await page.close();
   });
+  await check('color picker only lists the pick-one choice that is selected (and add-ons that are ticked)', async () => {
+    const db = fixtures();
+    db.gallery.g1.data.parts = [{ id: 'pa', name: 'Body', grams: 40 }, { id: 'pb', name: 'Dog paw', grams: 5, swap: 'Paws' }, { id: 'pc', name: 'Cat paw', grams: 5, swap: 'Paws' }, { id: 'pd', name: 'No paws', grams: 0, swap: 'Paws' }, { id: 'pe', name: 'Handle', grams: 5, optional: true }];
+    db.gallery.g1.data.colorMap = { photo: 'https://img.test/cm.png', regions: [{ hexes: ['#c89c00'], part: 'pa' }, { hexes: ['#0a3c80'], part: 'pb' }],
+      combos: [{ id: 'c1', name: 'Red and black', colors: { pa: 'red', pb: 'black' } }] };
+    const page = await open(db, { suffix: '?design=dragon-organizer' });
+    await page.waitForSelector('#color-ideas');
+    const shown = () => page.evaluate(() => [...document.querySelectorAll('.cm-own label')].map(l => l.textContent.trim()));
+    let list = await shown();
+    assert(list.length === 2 && /Body/.test(list[0]) && /Dog paw/.test(list[1]), JSON.stringify(list));
+    await page.check('#design-swap-pd');
+    list = await shown();
+    assert(list.length === 2 && /No paws/.test(list[1]) && !list.some(x => /Dog paw|Cat paw/.test(x)), JSON.stringify(list));
+    await page.check('#design-add-4');
+    assert((await shown()).some(x => /Handle/.test(x)), 'a ticked add-on shows its color');
+    await page.close();
+  });
   await check('parts that replace each other: the customer picks one and it replaces the other in the order', async () => {
     const db = fixtures();
     db.gallery.g1.data.parts = [{ id: 'p1', name: 'Body', grams: 60 }, { id: 'p2', name: 'Two drawers', grams: 20, swap: 'Drawer layout' }, { id: 'p3', name: 'One wide drawer', grams: 35, swap: 'Drawer layout' }];
