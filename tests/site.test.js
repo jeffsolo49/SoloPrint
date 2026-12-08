@@ -2910,6 +2910,22 @@ const STATES = {
     assert((await page.evaluate(() => state.galleryForm.flatFee)) === '1.5', 'value kept');
     await page.close();
   });
+  await check('owner messages: the box says it is just a message, and can add a Venmo link or the order page link', async () => {
+    const db = fixtures();
+    const page = await open(db);
+    await page.evaluate(asOwner('dashboard'));
+    const id = await page.evaluate(() => { const b = state.batches.find(x => beforeQuote(x.phase || 'estimate')) || state.batches[0]; focusOwnerOrder(b.id); return b.id; });
+    await page.waitForSelector(`#msg-help-${id}`);
+    assert(/just a message/.test(await page.textContent(`label[for="msg-text-${id}"]`)), 'label');
+    assert(/Send message only/.test(await page.textContent(`#msg-send-${id}`)), 'button');
+    await page.fill(`#msg-venmo-amt-${id}`, '112');
+    await page.click(`#msg-add-venmo-${id}`);
+    assert(/venmo\.com\/.*amount=112\.00/.test(await page.inputValue(`#msg-text-${id}`)), 'venmo link added');
+    await page.click(`#msg-add-order-${id}`);
+    assert(/Your order page: /.test(await page.inputValue(`#msg-text-${id}`)) && /Pay \$112\.00/.test(await page.inputValue(`#msg-text-${id}`)), 'both kept');
+    assert(!page.errors.length, page.errors.join('; '));
+    await page.close();
+  });
   await check('make 10 color ideas: works on any design, one color per group, never repeats', async () => {
     const db = fixtures();
     db.settings.colors = ['Red', 'Green', 'Blue', 'Black', 'White', 'Orange', 'Gold', 'Purple', 'Brown', 'Beige', 'Teal', 'Silver'].map(n => ({ id: n.toLowerCase(), name: n, hex: '#808080' }));

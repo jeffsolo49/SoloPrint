@@ -1916,3 +1916,7 @@ html.jump-on .main:not(.owner-main) { scroll-margin-top: 76px; }
 .sale-versions { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin-top: 8px; }
 
 .price-was { opacity: .75; font-weight: 400; font-size: .8em; margin-right: 2px; }
+
+.msg-help { margin-top: 10px; }
+.msg-help-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.msg-help-row .field { max-width: 150px; }
