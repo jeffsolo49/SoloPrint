@@ -3819,7 +3819,7 @@ function designEstimateItem(g, colors, opts) {
 }
 // `opts` (design page only): the add-ons and logo the customer ticked there (`designOpts`).
 function designEstimate(g, colors, opts) {
-  if (g.price > 0 && !opts) return saleAdjust(g.price, saleFieldsFor(g));
+  if (g.price > 0 && !opts) return saleAdjust(g.price, saleFieldsFor(g, ((g.versions || [])[0] || {}).id));
   const item = designEstimateItem(g, colors, opts);
   if (fixedPrice(item) !== null) return calcPerPrint(0, 0, item);
   const mins = Number(item.knownMinutes) || g.minutes;
@@ -6541,6 +6541,7 @@ function cleanVersions(list, mainParts) {
     packIncluded: !!(v && v.packIncluded),   // the joining parts are in the price (no separate pack item)
     price: Number(v && v.price) > 0 && Number(v.price) <= 100000 ? Math.round(Number(v.price) * 100) / 100 : null,   // this version's own set price
     tbd: !!(v && v.tbd),   // price confirmed in the quote
+    discount: v && v.discount && Number(v.discount.value) > 0 ? { kind: v.discount.kind === 'amount' ? 'amount' : 'percent', value: Math.min(v.discount.kind === 'amount' ? 1000 : 90, Math.round(Number(v.discount.value) * 100) / 100) } : null,   // bundle discount: always on, no dates
     askOrder: !!(v && v.askOrder),   // asks for the order number of the one they already own
     note: cleanText(v && v.note, 300).trim(),
     photo: safeImageUrl(v && v.photo),        // this version's own color picture (same solid color per part as the main picture)
@@ -6579,6 +6580,7 @@ function applyVersion(item, g, id) {
   if (!v) return item;
   item.versionId = v.id; item.versionName = v.name; item.versionCount = v.count; item.needsPack = !!v.needsPack;
   item.packIncluded = !!v.packIncluded; item.askOrder = !!v.askOrder;
+  Object.assign(item, { salePct: 0, saleOff: 0, saleName: '' }, saleFieldsFor(g, v.id));   // sales on this version, or its bundle discount
   if (v.parts && v.parts.length && (item.designParts || []).length) {   // this version has its own parts: keep the colors already picked for the same parts
     const old = item.designParts;
     item.designParts = v.parts.map(p => { const was = old.find(o => o.id === p.id); return { ...p, colorId: was ? was.colorId : (p.defaultColor || ''), include: p.optional ? !!(was && was.optional && was.include) : true }; });
@@ -6604,7 +6606,7 @@ function renderVersionPicker(g, selected, onpick) {
   const v = versionOf(g, selected);
   const pack = packDesign(g);
   return `<fieldset class="version-picker"><legend>Version</legend>
-    ${g.versions.map(x => `<label class="special-order-check"><input type="radio" name="version-${esc(g.id)}" value="${esc(x.id)}" ${x.id === v.id ? 'checked' : ''} onchange="${onpick(x.id)}" /> ${esc(x.name)}${x.count > 1 ? ` <span class="field-help">(${x.count} of the main item${x.needsPack ? ', joined with the ' + esc(pack ? pack.title : 'joining pack') : ''})</span>` : ''}</label>`).join('')}
+    ${g.versions.map(x => `<label class="special-order-check"><input type="radio" name="version-${esc(g.id)}" value="${esc(x.id)}" ${x.id === v.id ? 'checked' : ''} onchange="${onpick(x.id)}" /> ${esc(x.name)}${x.count > 1 ? ` <span class="field-help">(${x.count} of the main item${x.needsPack ? ', joined with the ' + esc(pack ? pack.title : 'joining pack') : ''})</span>` : ''}${versionSaveTag(g, x)}</label>`).join('')}
     ${v.needsPack && !v.packIncluded ? `<div class="field-help">This version needs the ${esc(pack ? pack.title : 'joining pack')}, so it's added to your request.</div>` : ''}${v.packIncluded ? '<div class="field-help">The Joining Kit is included.</div>' : ''}${v.note ? `<div class="field-help">${esc(v.note)}</div>` : ''}</fieldset>`;
 }
 function setDesignVersion(id, vid) {
@@ -6834,6 +6836,10 @@ function renderVersionDetails(f, n) {
       <div class="field"><label for="ver-name-${n}">Version name</label><input type="text" id="ver-name-${n}" maxlength="40" value="${esc(v.name || '')}" placeholder="Single" oninput="state.galleryForm.versions[${n}].name = this.value" /></div>
       <div class="field"><label for="ver-count-${n}">Main items in it</label><input type="number" id="ver-count-${n}" min="1" max="4" step="1" value="${esc(v.count || 1)}" oninput="state.galleryForm.versions[${n}].count = this.value" /></div>
       <div class="field"><label for="ver-price-${n}">Set price, $ (blank = design price x main items)</label><input type="number" id="ver-price-${n}" min="0" step="0.01" value="${esc(v.price || '')}" oninput="state.galleryForm.versions[${n}].price = this.value" /></div>
+      <div class="row2"><div class="field"><label for="ver-disc-kind-${n}">Bundle discount</label>
+        <select id="ver-disc-kind-${n}" onchange="setVersionDiscount(${n}, this.value, null)"><option value="" ${v.discount ? '' : 'selected'}>None</option><option value="percent" ${v.discount && v.discount.kind === 'percent' ? 'selected' : ''}>Percent off this version</option><option value="amount" ${v.discount && v.discount.kind === 'amount' ? 'selected' : ''}>Dollars off this version</option></select></div>
+        ${v.discount ? `<div class="field"><label for="ver-disc-${n}">${v.discount.kind === 'amount' ? 'Dollars off' : 'Percent off (1 to 90)'}</label><input type="number" id="ver-disc-${n}" min="0" step="${v.discount.kind === 'amount' ? '0.5' : '1'}" value="${esc(v.discount.value || '')}" oninput="setVersionDiscount(${n}, null, this.value)" /></div>` : ''}</div>
+      <div class="field-help">Takes this off the version's price whenever it's chosen, so a bundle can cost less than buying the single ones. Customers see "Save ..." by the version. A sale on the design (Sales and discounts) can add to it: the bigger discount counts, they don't stack.</div>
       <div class="field"><label for="ver-note-${n}">Note shown under the version</label><input type="text" id="ver-note-${n}" maxlength="300" value="${esc(v.note || '')}" oninput="state.galleryForm.versions[${n}].note = this.value" /></div>
       <div class="ver-checks">
       <label class="special-order-check"><input type="checkbox" id="ver-pack-${n}" ${v.needsPack ? 'checked' : ''} onchange="state.galleryForm.versions[${n}].needsPack = this.checked" /> Needs the joining pack</label>
@@ -8296,18 +8302,35 @@ function saleRunning(x, today) {
   const d = today || new Date().toLocaleDateString('en-CA');
   return x.live !== false && (!x.starts || x.starts <= d) && (!x.ends || x.ends >= d);
 }
-function saleFieldsFor(g) {
-  if (!g || !g.id || !state.settings || !featureOn('sales')) return {};
-  const list = (state.settings.sales || []).filter(x => saleRunning(x) && (!(x.designs || []).length || x.designs.includes(g.id)));
+// A version's saving (its bundle discount or a running sale on it), shown by the version choice.
+function versionSaveTag(g, v) {
+  const f = saleFieldsFor(g, v.id);
+  return f.salePct || f.saleOff ? ` <span class="version-save" id="version-save-${esc(v.id)}">Save ${esc(saleLabel(f).replace(' OFF', ''))}</span>` : '';
+}
+function setVersionDiscount(n, kind, value) {
+  const v = state.galleryForm && state.galleryForm.versions[n];
+  if (!v) return;
+  if (kind !== null) { v.discount = kind ? { kind, value: v.discount ? v.discount.value : '' } : null; render(); return; }
+  if (v.discount) v.discount.value = value;
+}
+// The discount a design gets. `versionId` = the version being priced: sales that cover only other versions don't count, and the
+// version's own bundle discount does. `anyVersion` (the gallery sticker) counts every sale on the design whatever the version.
+// The best of everything that applies wins (they don't stack).
+function saleFieldsFor(g, versionId, anyVersion) {
+  if (!g || !g.id || !state.settings) return {};
+  const v = versionId ? (g.versions || []).find(x => x.id === versionId) : null;
+  const list = featureOn('sales') ? (state.settings.sales || []).filter(x => saleRunning(x) && (!(x.designs || []).length || x.designs.includes(g.id))
+    && (anyVersion || !((x.versions || {})[g.id] || []).length || (v && x.versions[g.id].includes(v.id)))) : [];
+  if (v && v.discount && v.discount.value > 0) list.push({ kind: v.discount.kind, value: v.discount.value, name: `${v.name} bundle` });
   if (!list.length) return {};
-  const base = Number(g.price) > 0 ? Number(g.price) : 20;   // to pick the better of a % and a $ sale
+  const base = (v && v.price > 0 ? v.price : (Number(g.price) > 0 ? Number(g.price) : 20) * (v ? v.count || 1 : 1));   // to pick the better of a % and a $ discount
   const worth = x => x.kind === 'amount' ? x.value : base * x.value / 100;
   const best = list.slice().sort((a, b) => worth(b) - worth(a))[0];
   return best.kind === 'amount' ? { salePct: 0, saleOff: best.value, saleName: best.name } : { salePct: best.value, saleOff: 0, saleName: best.name };
 }
 function saleLabel(f) { return f.salePct ? `${Math.round(f.salePct)}% OFF` : `$${Number(f.saleOff).toFixed(Number(f.saleOff) % 1 ? 2 : 0)} OFF`; }
 function renderSaleSticker(g, inline) {
-  const f = saleFieldsFor(g);
+  const f = saleFieldsFor(g, null, true);
   if (!f.salePct && !f.saleOff) return '';
   return `<span class="sale-sticker${inline ? ' inline' : ''}" role="img" aria-label="On sale: ${esc(f.saleName)}, ${saleLabel(f)}"><b>SALE</b><span>${esc(saleLabel(f))}</span></span>`;
 }
@@ -8315,7 +8338,7 @@ function renderSalesOwner() {
   const f = state.saleForm || (state.saleForm = { name: '', kind: 'percent', value: '', designs: [], starts: '', ends: '' });
   const list = state.settings.sales || [], designs = (state.gallery || []).filter(g => g.title).sort((a, b) => String(a.title).localeCompare(String(b.title)));
   const when = x => x.starts || x.ends ? `${x.starts ? 'from ' + x.starts : ''}${x.starts && x.ends ? ' ' : ''}${x.ends ? 'to ' + x.ends : ''}` : 'no dates';
-  const names = x => (x.designs || []).length ? x.designs.map(id => ((state.gallery || []).find(g => g.id === id) || {}).title || 'a removed design').join(', ') : 'every design';
+  const names = x => (x.designs || []).length ? x.designs.map(id => { const g = (state.gallery || []).find(d => d.id === id), vs = (x.versions || {})[id] || []; return ((g || {}).title || 'a removed design') + (vs.length && g ? ' (' + vs.map(v => ((g.versions || []).find(y => y.id === v) || {}).name || 'a removed version').join(', ') + ' only)' : ''); }).join(', ') : 'every design';
   return `<div class="card" id="sales-owner"><h3 class="card-title">Sales and discounts</h3>
     ${f.editId ? `<div class="alert" style="display:block;" id="sale-editing" role="status">You're changing the sale "${esc(f.name || 'Untitled')}". Change anything below, then tap Save changes.</div>` : ''}
     <div class="field-help">A running sale puts a big shiny SALE sticker on its designs (on the gallery and the design page) and takes the discount off the price customers see and are quoted. Your own typed prices on an order are never changed.</div>
@@ -8331,6 +8354,8 @@ function renderSalesOwner() {
         ${(g.photos || [])[0] ? `<img src="${esc(g.photos[0])}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : '<span class="sale-tile-blank" aria-hidden="true"></span>'}
         <span class="sale-tile-name"><input type="checkbox" id="sale-d-${esc(g.id)}" ${f.designs.includes(g.id) ? 'checked' : ''} onchange="toggleSaleDesign('${esc(g.id)}', this.checked); this.closest('.sale-tile').classList.toggle('on', this.checked);" /> ${esc(g.title)}</span></label>`).join('')}</div>` : '<div class="field-help">Add designs first.</div>'}
     </fieldset>
+    ${designs.filter(g => f.designs.includes(g.id) && (g.versions || []).length).map(g => `<fieldset class="sale-versions"><legend>Which versions of ${esc(g.title)} (tick none for every version)</legend>
+      ${g.versions.map(v => `<label class="special-order-check"><input type="checkbox" id="sale-v-${esc(g.id)}-${esc(v.id)}" ${((f.versions || {})[g.id] || []).includes(v.id) ? 'checked' : ''} onchange="toggleSaleVersion('${esc(g.id)}', '${esc(v.id)}', this.checked)" /> ${esc(v.name)}${v.count > 1 ? ` (${v.count} of the main item)` : ''}</label>`).join('')}</fieldset>`).join('')}
     <div style="margin-top:8px;"><button type="button" class="btn-sm" id="sale-add" onclick="addSale()">${f.editId ? 'Save changes' : 'Add sale'}</button> ${f.editId ? '<button type="button" class="btn-sm" id="sale-cancel" onclick="cancelSaleEdit()">Cancel</button> ' : ''}<span class="field-help" id="sale-status" role="status"></span></div>
     ${list.length ? `<ul class="soon-owner-list">${list.map(x => `<li><div><strong>${esc(x.name)}</strong> · ${x.kind === 'amount' ? '$' + x.value + ' off' : x.value + '% off'} · ${esc(when(x))}<div class="field-help">${esc(names(x))}${saleRunning(x) ? ' · running now' : x.live === false ? ' · switched off' : ' · not running today'}</div></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="btn-sm" id="sale-edit-${esc(x.id)}" onclick="editSale('${esc(x.id)}')">Edit</button><button type="button" class="btn-sm" onclick="toggleSale('${esc(x.id)}')">${x.live === false ? 'Turn on' : 'Turn off'}</button><button type="button" class="btn-sm danger" onclick="removeSale('${esc(x.id)}')">Remove</button></div></li>`).join('')}</ul>` : '<p class="field-help">No sales yet.</p>'}
@@ -8339,6 +8364,14 @@ function renderSalesOwner() {
 function toggleSaleDesign(id, on) {
   const f = state.saleForm; if (!f) return;
   f.designs = on ? f.designs.concat([id]) : f.designs.filter(x => x !== id);
+  if (!on && f.versions) delete f.versions[id];
+  render();
+}
+function toggleSaleVersion(id, vid, on) {
+  const f = state.saleForm; if (!f) return;
+  f.versions = f.versions || {};
+  const list = (f.versions[id] || []).filter(x => x !== vid).concat(on ? [vid] : []);
+  if (list.length) f.versions[id] = list; else delete f.versions[id];
 }
 async function saveSales(next) {
   try { await saveSettings({ ...state.settings, sales: next }); state.settingsDraft = null; render(); return true; }
@@ -8351,7 +8384,7 @@ async function addSale() {
   if (!String(f.name).trim()) { say('Give the sale a name.'); return; }
   if (!(value > 0) || (f.kind === 'percent' && value > 90)) { say(f.kind === 'percent' ? 'Type a percent from 1 to 90.' : 'Type the dollars off.'); return; }
   if (f.starts && f.ends && f.ends < f.starts) { say('The end date is before the start date.'); return; }
-  const made = { name: f.name.trim(), kind: f.kind, value, designs: f.designs.slice(), starts: f.starts, ends: f.ends };
+  const made = { name: f.name.trim(), kind: f.kind, value, designs: f.designs.slice(), versions: Object.fromEntries(Object.entries(f.versions || {}).filter(([d, l]) => f.designs.includes(d) && l.length)), starts: f.starts, ends: f.ends };
   const old = f.editId && (state.settings.sales || []).find(x => x.id === f.editId);
   const list = old
     ? (state.settings.sales || []).map(x => x.id === f.editId ? { ...x, ...made } : x)
@@ -8362,7 +8395,7 @@ async function addSale() {
 function editSale(id) {
   const x = (state.settings.sales || []).find(s => s.id === id);
   if (!x) return;
-  state.saleForm = { editId: id, name: x.name, kind: x.kind === 'amount' ? 'amount' : 'percent', value: String(x.value), designs: (x.designs || []).slice(), starts: x.starts || '', ends: x.ends || '' };
+  state.saleForm = { editId: id, name: x.name, kind: x.kind === 'amount' ? 'amount' : 'percent', value: String(x.value), designs: (x.designs || []).slice(), versions: JSON.parse(JSON.stringify(x.versions || {})), starts: x.starts || '', ends: x.ends || '' };
   render();
   document.getElementById('sales-owner')?.scrollIntoView({ block: 'start' });
   document.getElementById('sale-name')?.focus();
