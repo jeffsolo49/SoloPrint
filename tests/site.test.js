@@ -2897,6 +2897,16 @@ const STATES = {
     assert(!page.errors.length, page.errors.join('; '));
     await page.close();
   });
+  await check('the flat fee for one design is in the main design form, right by the set price', async () => {
+    const page = await open(fixtures());
+    await page.evaluate(asOwner('gallery'));
+    await page.evaluate(() => editGalleryItem('g1'));
+    await page.waitForSelector('#gallery-flatfee');
+    assert(await page.isVisible('#gallery-flatfee'), 'visible without opening a section');
+    await page.fill('#gallery-flatfee', '1.5');
+    assert((await page.evaluate(() => state.galleryForm.flatFee)) === '1.5', 'value kept');
+    await page.close();
+  });
   await check('make 10 color ideas: works on any design, one color per group, never repeats', async () => {
     const db = fixtures();
     db.settings.colors = ['Red', 'Green', 'Blue', 'Black', 'White', 'Orange', 'Gold', 'Purple', 'Brown', 'Beige', 'Teal', 'Silver'].map(n => ({ id: n.toLowerCase(), name: n, hex: '#808080' }));

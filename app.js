@@ -4305,6 +4305,7 @@ function renderOwnerGalleryPage() {
         <input type="number" id="gallery-price" min="0" step="0.01" value="${esc(f.price || '')}" placeholder="Use the estimate" oninput="updateGalleryForm('price', this.value)" />
         <div class="field-help">Replaces the automated estimate. Leave blank to use print time and grams.</div>
       </div>
+      ${renderFlatFeeField(f)}
       ${renderSizeFields(f)}
       </div>
       <div class="form-col">
