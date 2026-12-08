@@ -4380,7 +4380,7 @@ function renderColorIdeas(g) {
     ${versionEditionPickers(g, designOpts(g.id))}
     <div class="cm-layout"><div class="cm-photo-col">${cmSides(g, designOpts(g.id).version) ? `<div class="cm-sides" role="group" aria-label="Which side">${[['', 'Front'], ['back', 'Back']].map(([sd, lb]) => `<button type="button" class="btn-sm ${(designOpts(g.id).side || '') === sd ? 'on' : ''}" id="cm-side-${sd || 'front'}" aria-pressed="${(designOpts(g.id).side || '') === sd}" onclick="setCmSide('${esc(g.id)}', '${sd}')">${lb}</button>`).join('')}</div>` : ''}${(combos.find(c => c.id === v.pick) || {}).photo ? `<img class="cm-canvas cm-photo" src="${esc(combos.find(c => c.id === v.pick).photo)}" alt="${esc(`${g.title}: ${cmDescribe(g.parts, colors)}`)}" referrerpolicy="no-referrer" />` : cmCanvas(cmMapFor(g, designOpts(g.id).version, designOpts(g.id).side), g.parts, colors, `${g.title}: ${cmDescribe(g.parts, colors)}`, '', -1, p => partOffDesign(g, p))}</div>
     <div class="cm-controls">
-    ${price !== null ? `<div class="cm-price live-price" id="cm-price" aria-live="polite"><div class="live-price-row"><span class="gallery-price">$${price.toFixed(2)}</span> <span class="gallery-meta">${galleryPriceLabel(g)}, in these colors</span></div>
+    ${price !== null ? `<div class="cm-price live-price" id="cm-price" aria-live="polite"><div class="live-price-row"><span class="gallery-price">$${price.toFixed(2)}</span> <span class="gallery-meta">${galleryPriceLabel(g, opts)}, in these colors</span></div>
       ${g.price > 0 ? '' : renderColorLines(item, item.grams, currentRules())}</div>` : ''}
     <div class="cm-picks" role="group" aria-label="${esc(t('colorIdeasTitle'))}">
       ${v.pick === 'own' ? '<span class="cm-own-tag">Your own colors</span>' : ''}
@@ -8347,6 +8347,9 @@ function saleFieldsFor(g, versionId, anyVersion) {
   const v = versionId ? (g.versions || []).find(x => x.id === versionId) : null;
   const list = featureOn('sales') ? (state.settings.sales || []).filter(x => saleRunning(x) && (!(x.designs || []).length || x.designs.includes(g.id))
     && (anyVersion || !((x.versions || {})[g.id] || []).length || (v && x.versions[g.id].includes(v.id)))) : [];
+  // "$ off each print": a pack of 4 gets it four times. (A version's own bundle discount is for the whole version.)
+  const each = v && v.count > 1 ? v.count : 1;
+  list.forEach((x, k) => { if (x.kind === 'amount' && each > 1) list[k] = { ...x, value: x.value * each }; });
   if (v && v.discount && v.discount.value > 0) list.push({ kind: v.discount.kind, value: v.discount.value, name: `${v.name} bundle` });
   if (!list.length) return {};
   const base = (v && v.price > 0 ? v.price : (Number(g.price) > 0 ? Number(g.price) : 20) * (v ? v.count || 1 : 1));   // to pick the better of a % and a $ discount

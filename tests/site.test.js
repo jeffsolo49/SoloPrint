@@ -1091,6 +1091,9 @@ const STATES = {
     await page.evaluate(() => { state.settings.sales = [{ id: 'sale-t', name: 'Single only', kind: 'percent', value: 25, designs: ['g1'], versions: { g1: ['v1'] }, starts: '', ends: '', live: true }]; });
     assert(Math.abs(await price('v1') - 15) < 1e-9 && Math.abs(await price('v2') - 36) < 1e-9, [await price('v1'), await price('v2')].join());
     assert(/SALE/.test(await page.evaluate(() => renderSaleSticker(state.gallery.find(g => g.id === 'g1')))), 'the gallery sticker shows for a sale on any version');
+    // a dollars-off sale is per print, so a Double gets it twice
+    await page.evaluate(() => { state.settings.sales = [{ id: 'sale-d', name: 'Two off', kind: 'amount', value: 2, designs: ['g1'], versions: {}, starts: '', ends: '', live: true }]; });
+    assert(Math.abs(await price('v1') - 18) < 1e-9 && Math.abs(await price('v2') - 36) < 1e-9, 'per print dollars ' + [await price('v1'), await price('v2')].join());
     // the owner's version form and the sale form
     const owner = await open(db);
     await owner.evaluate(asOwner('gallery'));
