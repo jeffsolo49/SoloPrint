@@ -1923,3 +1923,6 @@ html.jump-on .main:not(.owner-main) { scroll-margin-top: 76px; }
 
 .desk-head-actions { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; justify-content: flex-end; }
 .btn-pay { background: #1f7a3d; color: #fff; border-color: #1f7a3d; font-weight: 700; }
+
+.pay-marks { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 4px; }
+.btn-pay.pay-done, .pay-done { background: transparent; color: #1f7a3d; border: 1px solid #1f7a3d; font-weight: 600; }

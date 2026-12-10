@@ -2857,8 +2857,9 @@ function renderOwnerBatch(b) {
           <div class="job-title">${esc(b.clientName)} ${conversationChip(b.id)}</div>
           <div class="job-meta">${esc(orderTitle(b))} · <a href="mailto:${esc(b.clientEmail)}">${esc(b.clientEmail)}</a> · ${fmtShort(b.createdAt)}</div>
         </div>
-        <div class="desk-head-actions">${canMarkPaid(b) ? `<button type="button" class="btn-sm btn-pay" id="mark-paid-${esc(b.id)}" onclick="deskMarkPaid('${esc(b.id)}')">Mark paid</button>` : ''}${renderOrderMenu(b, st)}</div>
+        ${renderOrderMenu(b, st)}
       </div>
+      ${renderPayMarks(b)}
       <div class="desk-bar" aria-hidden="true">${DESK_STEPS.map((s, i) => `<i class="${i + 1 < st.n ? 'done' : i + 1 === st.n ? 'now' : ''}"></i>`).join('')}</div>
       ${b.designTerms && !beforeQuote(phase) ? `<div><span class="status quoted">${b.customerApprovedAt ? `Agreed to design terms ${esc(formatAustinTime(b.customerApprovedAt))}` : 'Design terms: waiting for them to agree'}</span></div>` : ''}
       ${joinSuggestion(b) ? `<div class="field-help"><strong>Joining pack?</strong> ${esc(joinSuggestion(b))}</div>` : ''}
@@ -2881,7 +2882,6 @@ function renderOrderMenu(b, st) {
     !beforeQuote(phase) && phase !== 'delivered' ? `<button type="button" onclick="deskChangeQuote('${id}')">Change the quote</button>` : '',
     phaseIndex(phase) > phaseIndex('quote_sent') ? `<button type="button" onclick="deskBack('${id}')">Go back a step</button>` : '',
     st.key === 'deposit' ? `<button type="button" onclick="deskPrintAnyway('${id}')">Print without a deposit…</button>` : '',
-    canMarkPaid(b) ? `<button type="button" onclick="deskMarkPaid('${id}')">Mark paid</button>` : '',
     `<button type="button" onclick="fixNumbers('${id}')">Fix numbers</button>`,
     `<button type="button" class="danger" onclick="deleteBatch('${id}')">Delete order…</button>`
   ].filter(Boolean);
@@ -5557,30 +5557,61 @@ async function deskPayment(id, status) {
   await upsertBatch(b);
   render();
 }
-// "Mark paid": one tap from any order that has a quote and isn't paid in full. Asks the amount (starts at what they owe), then whether to email a receipt.
-function canMarkPaid(b) {
-  return !isPaidInFull(b) && !isTimedOut(b);   // any order, any step (paid at checkout, paid before the quote, ...)
+// Three one-tap money buttons at the top of every order: products paid, shipping paid, shipping difference returned.
+// Each asks for the amount (starts at the usual one; 0 clears it). Only "products paid" can email a receipt.
+const MARKS = [
+  { kind: 'products', id: 'mark-paid', todo: 'Mark products paid', done: b => `Products paid $${(Number(b.balancePaid) || 0).toFixed(2)}`, isDone: b => isPaidInFull(b) },
+  { kind: 'shipping', id: 'mark-ship-paid', todo: 'Mark shipping paid', done: b => `Shipping paid $${(Number(b.shippingDepositPaid) || 0).toFixed(2)}`, isDone: b => Number(b.shippingDepositPaid) > 0 },
+  { kind: 'refund', id: 'mark-refund', todo: 'Mark shipping difference returned', done: b => `Difference returned $${(Number(b.refundSent) || 0).toFixed(2)}`, isDone: b => Number(b.refundSent) > 0 }
+];
+function renderPayMarks(b) {
+  if (isTimedOut(b)) return '';
+  return `<div class="pay-marks" role="group" aria-label="Mark money">${MARKS.map(k => {
+    const on = k.isDone(b);
+    return `<button type="button" class="btn-sm ${on ? 'pay-done' : 'btn-pay'}" id="${k.id}-${esc(b.id)}" onclick="deskMark('${esc(b.id)}', '${k.kind}')">${on ? '✓ ' + esc(k.done(b)) : k.todo}</button>`;
+  }).join('')}</div>`;
 }
-async function deskMarkPaid(id) {
+function markDefault(b, kind) {
+  const rules = rulesFor(b), priced = b.items.every(itemPriced);
+  if (kind === 'products') return priced ? Math.max(0, orderSum(b) - (b.paymentStatus === 'deposit_received' ? Number(b.depositAmount) || 0 : 0)) : 0;
+  if (kind === 'shipping') return Number(shipDue(b, rules)) || Number(rules.shippingFee) || 0;
+  const r = postageRefund(b, rules);
+  return r ? r.refund : 0;
+}
+async function deskMark(id, kind) {
   const b = state.batches.find(x => x.id === id);
-  if (!b || !canMarkPaid(b)) return;
-  const start = b.items.every(itemPriced) ? Math.max(0, expectedPayment(b, 'payment_received')) : 0;
-  const typed = prompt(`How much did ${b.clientName || 'they'} pay in Venmo? (Starts at what they owe.)`, start.toFixed(2));
+  if (!b) return;
+  const k = MARKS.find(x => x.kind === kind), was = k.isDone(b);
+  const have = kind === 'products' ? b.balancePaid : kind === 'shipping' ? b.shippingDepositPaid : b.refundSent;
+  const ask = {
+    products: `How much did ${b.clientName || 'they'} pay in Venmo for the products? (Starts at what's left to pay.)`,
+    shipping: `How much did ${b.clientName || 'they'} pay for shipping (the shipping deposit)?`,
+    refund: `How much of the shipping deposit did you send back to ${b.clientName || 'them'}? (Starts at deposit minus packaging and postage. Type 0 to undo.)`
+  }[kind];
+  const typed = prompt(ask, (was ? Number(have) : markDefault(b, kind)).toFixed(2));
   if (typed === null) return;
   const amount = Math.round(parseFloat(String(typed).replace(/[$,\s]/g, '')) * 100) / 100;
-  if (!(amount > 0)) { alert('Type an amount like 45.00. Nothing was changed.'); return; }
-  const mail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(b.clientEmail || '')) && confirm(`Marking $${amount.toFixed(2)} as paid.\n\nPress OK to also email ${b.clientName || 'them'} a receipt, or Cancel to mark it paid without an email.`);
+  if (!(amount >= 0)) { alert('Type an amount like 45.00. Nothing was changed.'); return; }
   const now = new Date().toISOString();
-  b.quietEmails = { at: now, keys: mail ? [] : ['payment'] };
-  b.emailEdits = null;
-  b.paymentStatus = 'payment_received';
-  b.balancePaid = amount;
-  if (!b.balancePaidAt) b.balancePaidAt = now;
-  if (!b.paidAt) b.paidAt = now;
-  if (b.phase === 'final_payment_needed') { b.phase = 'ready_to_ship'; stampPhase(b, 'ready_to_ship'); }
+  if (kind === 'products') {
+    if (!(amount > 0)) { alert('Type an amount above 0. Nothing was changed.'); return; }
+    const mail = !was && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(b.clientEmail || '')) && confirm(`Marking $${amount.toFixed(2)} as paid for the products.\n\nPress OK to also email ${b.clientName || 'them'} a receipt, or Cancel to mark it paid without an email.`);
+    b.quietEmails = { at: now, keys: mail ? [] : ['payment'] };
+    b.emailEdits = null;
+    b.paymentStatus = 'payment_received';
+    b.balancePaid = amount;
+    if (!b.balancePaidAt) b.balancePaidAt = now;
+    if (!b.paidAt) b.paidAt = now;
+    if (b.phase === 'final_payment_needed') { b.phase = 'ready_to_ship'; stampPhase(b, 'ready_to_ship'); }
+  } else if (kind === 'shipping') {
+    b.shippingDepositPaid = amount > 0 ? amount : null;
+  } else {
+    b.refundSent = amount > 0 ? amount : null;
+    b.refundSentAt = amount > 0 ? (b.refundSentAt || now) : '';
+  }
   await upsertBatch(b);
   render();
-  softNote(`Marked $${amount.toFixed(2)} as paid.`);
+  softNote(amount > 0 ? `Saved: ${k.done({ balancePaid: amount, shippingDepositPaid: amount, refundSent: amount })}.` : 'Cleared.');
 }
 async function deskPrinted(id) {
   const b = state.batches.find(x => x.id === id);
