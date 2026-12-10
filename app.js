@@ -2881,6 +2881,7 @@ function renderOrderMenu(b, st) {
     !beforeQuote(phase) && phase !== 'delivered' ? `<button type="button" onclick="deskChangeQuote('${id}')">Change the quote</button>` : '',
     phaseIndex(phase) > phaseIndex('quote_sent') ? `<button type="button" onclick="deskBack('${id}')">Go back a step</button>` : '',
     st.key === 'deposit' ? `<button type="button" onclick="deskPrintAnyway('${id}')">Print without a deposit…</button>` : '',
+    canMarkPaid(b) ? `<button type="button" onclick="deskMarkPaid('${id}')">Mark paid</button>` : '',
     `<button type="button" onclick="fixNumbers('${id}')">Fix numbers</button>`,
     `<button type="button" class="danger" onclick="deleteBatch('${id}')">Delete order…</button>`
   ].filter(Boolean);
@@ -5558,13 +5559,12 @@ async function deskPayment(id, status) {
 }
 // "Mark paid": one tap from any order that has a quote and isn't paid in full. Asks the amount (starts at what they owe), then whether to email a receipt.
 function canMarkPaid(b) {
-  const p = b.phase || 'estimate';
-  return !isPaidInFull(b) && !isTimedOut(b) && ['quote_sent', 'order_received', 'final_payment_needed', 'ready_to_ship'].includes(p) && b.items.every(itemPriced);
+  return !isPaidInFull(b) && !isTimedOut(b);   // any order, any step (paid at checkout, paid before the quote, ...)
 }
 async function deskMarkPaid(id) {
   const b = state.batches.find(x => x.id === id);
   if (!b || !canMarkPaid(b)) return;
-  const start = Math.max(0, expectedPayment(b, 'payment_received'));
+  const start = b.items.every(itemPriced) ? Math.max(0, expectedPayment(b, 'payment_received')) : 0;
   const typed = prompt(`How much did ${b.clientName || 'they'} pay in Venmo? (Starts at what they owe.)`, start.toFixed(2));
   if (typed === null) return;
   const amount = Math.round(parseFloat(String(typed).replace(/[$,\s]/g, '')) * 100) / 100;
