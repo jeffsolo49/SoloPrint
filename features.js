@@ -4211,6 +4211,18 @@ function cmPixels(photo) {
   }));
   return cmImages.get(photo);
 }
+// The site's address in the bottom corner of every repainted picture (in the canvas itself, so a saved photo keeps it).
+const CM_WATERMARK = 'soloprint.vercel.app';
+function cmWatermark(ctx, w, h) {
+  const size = Math.max(11, Math.round(Math.min(w, h) * 0.04)), pad = Math.round(size * 0.6);
+  ctx.save();
+  ctx.font = `700 ${size}px system-ui, Arial, sans-serif`;
+  ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
+  ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(2, size * 0.22);
+  ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.strokeText(CM_WATERMARK, w - pad, h - pad);
+  ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillText(CM_WATERMARK, w - pad, h - pad);
+  ctx.restore();
+}
 async function paintColorPreviews() {
   for (const cv of document.querySelectorAll('canvas[data-cm]')) {
     const spec = cv.dataset.cm;
@@ -4244,7 +4256,9 @@ async function paintColorPreviews() {
       cmPainted.set(spec, data);
     }
     cv.width = img.width; cv.height = img.height;
-    cv.getContext('2d').putImageData(new ImageData(data, img.width, img.height), 0, 0);
+    const g2 = cv.getContext('2d');
+    g2.putImageData(new ImageData(data, img.width, img.height), 0, 0);
+    if (!s.mask) cmWatermark(g2, img.width, img.height);   // a saved picture says where it came from
     cv.classList.add('cm-ready');
   }
   checkCmBackground();
