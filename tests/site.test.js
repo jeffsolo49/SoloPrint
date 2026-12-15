@@ -2943,6 +2943,19 @@ const STATES = {
     assert(r[0] > 0 && r[1] > 0 && r[2] > 0 && r[3], JSON.stringify(r));
     await page.close();
   });
+  await check('color pictures carry the site address as a watermark', async () => {
+    const page = await open(fixtures());
+    const r = await page.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 400; c.height = 300;
+      const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 400, 300);
+      cmWatermark(x, 400, 300);
+      const d = x.getImageData(0, 0, 400, 300).data; let lit = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] > 200) lit++;
+      return { text: CM_WATERMARK, lit };
+    });
+    assert(r.text === 'soloprint.vercel.app' && r.lit > 40, JSON.stringify(r));
+    await page.close();
+  });
   await check('make 10 color ideas: works on any design, one color per group, never repeats', async () => {
     const db = fixtures();
     db.settings.colors = ['Red', 'Green', 'Blue', 'Black', 'White', 'Orange', 'Gold', 'Purple', 'Brown', 'Beige', 'Teal', 'Silver'].map(n => ({ id: n.toLowerCase(), name: n, hex: '#808080' }));
