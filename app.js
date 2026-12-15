@@ -5631,7 +5631,9 @@ async function deskSetStage(id, phase) {
   if (!b || want < 0) return;
   const label = STAGE_BUTTONS[want][1];
   if ((b.phase || 'estimate') === phase) return;
-  if (!confirm(`Set this order to "${label}"?\n\nNo email is sent to ${b.clientName || 'the customer'}. Payments are not changed (use the Mark buttons for those).`)) return;
+  const needsPaid = want >= STAGE_BUTTONS.findIndex(s => s[0] === 'ready_to_ship') && !isPaidInFull(b);
+  const owe = needsPaid && b.items.every(itemPriced) ? markDefault(b, 'products') : 0;
+  if (!confirm(`Set this order to "${label}"?\n\nNo email is sent to ${b.clientName || 'the customer'}. Any earlier steps not done yet are marked done${needsPaid ? (owe > 0 ? `, and the products are marked paid ($${owe.toFixed(2)})` : ', and the products are marked paid') : ''}.`)) return;
   const now = new Date().toISOString();
   b.quietEmails = { at: now, keys: STAGE_QUIET_KEYS };
   b.emailEdits = null;
@@ -5639,6 +5641,13 @@ async function deskSetStage(id, phase) {
   STAGE_BUTTONS.forEach(([pid], k) => { if (k > want) delete hist[pid]; else if (k > 0 && !hist[pid]) hist[pid] = now; });
   b.phaseHistory = hist;
   b.phase = phase;
+  if (want >= STAGE_BUTTONS.findIndex(s => s[0] === 'order_received') && !b.customerApprovedAt) b.customerApprovedAt = now;   // later stages assume the quote was approved
+  if (needsPaid) {   // ready to ship or shipped means it was paid: fill in what was skipped
+    b.paymentStatus = 'payment_received';
+    if (!(Number(b.balancePaid) > 0) && owe > 0) b.balancePaid = owe;
+    if (!b.balancePaidAt) b.balancePaidAt = now;
+    if (!b.paidAt) b.paidAt = now;
+  }
   await adjustStockForOrder(b, want >= STAGE_BUTTONS.findIndex(s => s[0] === 'final_payment_needed'));   // filament is used once printing is done
   await upsertBatch(b);
   render();
