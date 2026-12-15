@@ -1932,3 +1932,10 @@ html.jump-on .main:not(.owner-main) { scroll-margin-top: 76px; }
 
 .review-product { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px; margin-bottom: 8px; background: transparent; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; text-align: left; color: inherit; font: inherit; font-weight: 600; min-height: 44px; }
 .review-product img { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; flex: none; }
+
+/* The product a review is about: its photo fills the bottom of the review card, with its name under it. */
+.review { display: flex; flex-direction: column; }
+.review-product { margin-top: auto; flex-direction: column; align-items: stretch; gap: 6px; padding: 6px; margin-bottom: 0; text-align: center; }
+.review-product img { width: 100%; height: auto; aspect-ratio: 4 / 3; border-radius: 10px; }
+.review-product span { padding: 2px 4px 4px; }
+.review figcaption { margin-bottom: 10px; }

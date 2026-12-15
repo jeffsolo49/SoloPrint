@@ -1606,10 +1606,10 @@ function renderReviews(reviews, title = t('reviewsTitle')) {
       const design = r.designId && state.gallery.find(g => g.id === r.designId && g.published);
       return `<figure class="review">
         ${r.rating ? `<div class="review-stars-show" role="img" aria-label="${r.rating} out of 5 stars">${'★'.repeat(Math.floor(r.rating))}${r.rating % 1 ? '½' : ''}</div>` : ''}
-        ${renderReviewProduct(design)}
         <blockquote>“${esc(r.text)}”</blockquote>
         ${(r.photos || []).length ? `<div class="review-photos">${r.photos.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer"><img src="${esc(u)}" alt="Photo of the print from this review" loading="lazy" /></a>`).join('')}</div>` : ''}
-        <figcaption>${esc(r.name || 'A customer')}${r.source === 'etsy' ? ' · on Etsy' : ''}${design ? ` · <button class="btn-link" type="button" onclick="openWork('${esc(design.id)}')">${esc(design.title)}</button>` : ''}</figcaption>
+        <figcaption>${esc(r.name || 'A customer')}${r.source === 'etsy' ? ' · on Etsy' : ''}</figcaption>
+        ${renderReviewProduct(design)}
       </figure>`;
     }).join('')}</div>
       ${many ? '<button class="btn-sm review-nav" type="button" aria-label="More reviews" onclick="scrollReviews(this, 1)">›</button>' : ''}
