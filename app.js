@@ -1478,7 +1478,7 @@ function ownerSection() {
   const t = state.ownerTab;
   if (['clients', 'numbers', 'orders', 'etsytodo', 'inbox'].includes(t)) return 'dashboard';
   if (['calculator', 'library', 'newdesign'].includes(t)) return 'gallery';
-  if (['practice', 'preview'].includes(t)) return 'help';   // Practice order and Preview sit under Help
+  if (['practice', 'preview', 'newlook'].includes(t)) return 'help';   // Practice order and Preview sit under Help
   return t;
 }
 function renderOwnerSubNav() {
@@ -1486,7 +1486,7 @@ function renderOwnerSubNav() {
   const moreTabs = sec === 'dashboard' ? [['etsytodo', 'To make'], ['numbers', 'Fix numbers']] : [];
   const tabs = sec === 'dashboard' ? [['dashboard', 'Orders'], ['inbox', 'Inbox']]
     : sec === 'gallery' ? [['gallery', 'Designs'], ['newdesign', 'Add a design (wizard)'], ['calculator', 'Calculator & Models']]
-    : sec === 'help' ? [['help', 'Help'], ['practice', 'Practice & preview']] : null;
+    : sec === 'help' ? [['help', 'Help'], ['practice', 'Practice & preview'], ['newlook', 'New look preview']] : null;
   if (!tabs) return '';
   const libCount = sortedLibraryEntries().length;
   const cur = tabs.some(x => x[0] === (t === 'preview' ? 'practice' : t)) ? (t === 'preview' ? 'practice' : t) : (moreTabs.some(x => x[0] === t) ? 'more' : tabs[0][0]);
@@ -2406,6 +2406,8 @@ function renderOwnerApp() {
         ? renderOwnerSettingsPage()
         : state.ownerTab === 'practice' || state.ownerTab === 'preview'
         ? renderPracticePage() + renderPreviewPage()
+        : state.ownerTab === 'newlook'
+        ? renderNewLookPage()
         : state.ownerTab === 'help'
         ? renderWikiPage()
         : state.ownerTab === 'inbox'
@@ -3144,6 +3146,7 @@ function setOwnerTab(tab) {
   render();
   if (tab === 'gallery') loadGallery().then(() => { render(); backfillThumbnails(); });
   if (tab === 'inbox') { state.inboxLoaded = false; state.inboxLoading = false; }
+  if (tab === 'newlook') Promise.all([loadSettings(), loadGallery()]).then(render);
   if (tab === 'settings') { state.settingsDraft = null; state.emailsDraft = null; Promise.all([loadSettings(), loadGallery(), loadCustomerReviews()]).then(render); }
 }
 function updateAnalyticsQuery(value) { state.analyticsQuery = value; render(); }

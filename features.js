@@ -2502,6 +2502,8 @@ const OWNER_WIKI = [
     steps: ['Each order has one conversation: your messages, theirs, and every email sent.', 'Type in the box and send; they get it by email. Their email replies show up here within a few minutes.'] },
   { id: 'notes', area: 'Orders', title: 'Private notes and notes about a customer', keys: 'private notes client notes customer notes about payment issues',
     steps: ['"Notes and photos" on an order holds your private notes: customers never see them.', 'The "About" fold shows your notes about that customer and their other orders.'] },
+  { id: 'newlook', area: 'Help', title: 'See the new look (preview)', keys: 'new look style design fonts colors redesign modern preview theme',
+    steps: ['Help > New look preview.', 'Shows your real home page (designs, reviews, about, how it works) in a modern style. Only you can see it; customers still see the current look.', 'Use Phone / Wide and Light / Dark to check it. Tapping inside the preview does nothing.'], go: ['newlook'] },
   { id: 'practice', area: 'Orders', title: 'Practice with a pretend order', keys: 'practice test pretend try training',
     steps: ['Help > Practice & preview.', 'Walk a pretend order through every step and see each email it would send. Nothing is saved or emailed.'], go: ['practice'] },
 
@@ -8954,4 +8956,36 @@ async function cm3dUse() {
     console.error('3D picture error:', e);
     cm3dSay("Couldn't make or upload the pictures. Check that you're logged in and try again.");
   }
+}
+
+
+// ── NEW LOOK PREVIEW (owner only) ────────────────────────────────────────────
+// A modern restyle of the Shop home page, drawn from the real settings and designs. It lives only on the owner's
+// Help > "New look preview" page (frame `.nl`, styles at the end of styles.css, every rule scoped under `.nl`), so
+// customers never get it. The frame is `inert`: nothing inside it can be tapped.
+function renderNewLookPage() {
+  if (!document.getElementById('nl-font')) {
+    const l = document.createElement('link'); l.id = 'nl-font'; l.rel = 'stylesheet';
+    l.href = 'https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;800&display=swap';
+    document.head.appendChild(l);
+  }
+  const mode = state.nlMode || 'auto', phone = !!state.nlPhone;
+  const pick = (k, label, cur, go) => `<button type="button" class="btn-sm" id="nl-${k}" aria-pressed="${cur}" onclick="${go}">${label}</button>`;
+  const published = state.gallery.filter(g => g.published && !isAccessory(g));
+  const gal = state.galleryLoaded ? renderGalleryTab() : '<div class="empty-state"><div class="empty-state-text">Loading...</div></div>';
+  return `<div class="card" id="nl-controls"><h2 class="card-title">New look preview</h2>
+    <p class="field-help">This is your real home page (${published.length} design${published.length === 1 ? '' : 's'}, your about text, reviews and how it works) in a modern style. Only you can see it here; customers still see the current look. Nothing in the preview can be tapped.</p>
+    <div class="nl-ctl"><span class="field-help">Size:</span>
+      ${pick('wide', 'Wide', !phone, 'state.nlPhone = false; render();')}${pick('phone', 'Phone', phone, 'state.nlPhone = true; render();')}
+      <span class="field-help">Colors:</span>
+      ${pick('auto', 'Match my device', mode === 'auto', "state.nlMode = 'auto'; render();")}${pick('light', 'Light', mode === 'light', "state.nlMode = 'light'; render();")}${pick('dark', 'Dark', mode === 'dark', "state.nlMode = 'dark'; render();")}</div>
+    <p class="field-help">To use it for real, tell me "make the new look live".</p></div>
+  <div class="nl-stage"><div class="nl nl-${mode}${phone ? ' nl-phone' : ''}" inert aria-label="Preview of the new look">
+    <header class="nl-top"><div class="nl-logo">SoloPrint</div>
+      <ul class="nl-menu"><li class="on">${esc(galleryName())}</li><li>${esc(t('navJobs'))}</li></ul></header>
+    <section class="nl-hero"><h1>3D prints, made for you.</h1>
+      <p>Pick something from the shop or tell me what you need. You get a quote first, and pay by Venmo only once you say yes.</p>
+      <span class="nl-cta">Start a request</span></section>
+    <div class="nl-body">${gal}</div>
+  </div></div>`;
 }

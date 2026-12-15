@@ -1939,3 +1939,86 @@ html.jump-on .main:not(.owner-main) { scroll-margin-top: 76px; }
 .review-product img { width: 100%; height: auto; aspect-ratio: 4 / 3; border-radius: 10px; }
 .review-product span { padding: 2px 4px 4px; }
 .review figcaption { margin-bottom: 10px; }
+
+/* ── New look preview (owner only: Help > New look preview). Every rule is scoped under .nl. ── */
+.nl-ctl { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 6px 0 10px; }
+.nl-ctl .btn-sm { min-height: 44px; }
+.nl-ctl .btn-sm[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.nl-stage { overflow-x: auto; }
+.nl {
+  --surface: #fff; --surface2: #f4f5f7; --border: #e6e7ea; --border-hover: #0d0d0f; --text: #0d0d0f; --muted: #5c5e66;
+  --accent: #2a3cf0; --accent2: #1f2fd0; --accent-rgb: 42,60,240; --on-accent: #fff; --field-bg: #fff; --field-border: #8a8d96;
+  --ink-rgb: 13,13,15; --green: #1b7a45; --step3: #ffe08a; --step-ink: #3b2c00; --btn-radius: 999px; --lift: none;
+  --pixel: 'Hanken Grotesk', system-ui, sans-serif; --mono: 'Hanken Grotesk', system-ui, sans-serif; --sans: 'Hanken Grotesk', system-ui, sans-serif;
+  --nlbg: #fff; --t1: #eef0ff; --t2: #fff1e6; --t3: #e9f6ee;
+  font-family: var(--sans); color: var(--text); background: var(--nlbg); border: 1px solid var(--border); border-radius: 18px;
+  padding: 0 clamp(14px, 4vw, 40px) 40px; max-width: 1040px; margin: 0 auto; line-height: 1.5;
+}
+.nl.nl-phone { max-width: 390px; padding: 0 16px 32px; }
+.nl.nl-dark { --surface: #17181d; --surface2: #1f2127; --border: #2b2d35; --border-hover: #f2f2f4; --text: #f2f2f4; --muted: #a0a2ab; --accent: #8c98ff; --accent2: #a9b2ff; --accent-rgb: 140,152,255; --on-accent: #0e0e11; --field-bg: #17181d; --nlbg: #0e0e11; --t1: #1a1c2e; --t2: #2a2018; --t3: #15261c; --green: #6fd09a; color-scheme: dark; }
+@media (prefers-color-scheme: dark) {
+  .nl.nl-auto { --surface: #17181d; --surface2: #1f2127; --border: #2b2d35; --border-hover: #f2f2f4; --text: #f2f2f4; --muted: #a0a2ab; --accent: #8c98ff; --accent2: #a9b2ff; --accent-rgb: 140,152,255; --on-accent: #0e0e11; --field-bg: #17181d; --nlbg: #0e0e11; --t1: #1a1c2e; --t2: #2a2018; --t3: #15261c; --green: #6fd09a; color-scheme: dark; }
+}
+.nl h1, .nl h2, .nl h3 { font-family: var(--sans); text-wrap: balance; }
+.nl-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 16px 0; }
+.nl-logo { font-weight: 800; font-size: 22px; letter-spacing: -.03em; }
+.nl-menu { display: flex; gap: 4px; list-style: none; margin: 0; padding: 0; }
+.nl-menu li { padding: 10px 16px; border-radius: 999px; font-weight: 600; font-size: 15px; color: var(--muted); }
+.nl-menu li.on { background: var(--text); color: var(--nlbg); }
+.nl-hero { padding: clamp(28px, 7vw, 64px) 0 clamp(24px, 5vw, 44px); }
+.nl-hero h1 { font-size: clamp(38px, 8vw, 84px); font-weight: 800; letter-spacing: -.045em; line-height: .96; max-width: 13ch; margin: 0; }
+.nl-phone .nl-hero h1 { font-size: 42px; }
+.nl-hero p { color: var(--muted); font-size: 19px; max-width: 44ch; margin: 18px 0 24px; }
+.nl-cta { display: inline-flex; align-items: center; min-height: 48px; padding: 0 24px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.nl-foot { margin-top: 36px; color: var(--muted); font-size: 14px; }
+/* the real page, restyled */
+.nl .card { background: none; border: 0; border-top: 1px solid var(--border); border-radius: 0; box-shadow: none; padding: 40px 0 8px; margin: 40px 0 0; }
+.nl .card-title { font: 800 30px/1.1 var(--sans); letter-spacing: -.03em; text-transform: none; color: var(--text); margin-bottom: 20px; }
+.nl .about-card { border-top: 0; margin-top: 8px; padding-top: 0; }
+.nl .about-photo { border: 0; width: 88px; height: 88px; }
+.nl .about-text { font-size: 17px; }
+.nl .section-header { margin: 40px 0 20px; }
+.nl .section-icon { display: none; }
+.nl .section-title { font: 800 30px/1.1 var(--sans); letter-spacing: -.03em; background: none; -webkit-text-fill-color: currentColor; color: var(--text); }
+.nl .section-sub { font-size: 15px; }
+.nl .gallery-grid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 24px 20px; }
+.nl-phone .gallery-grid { grid-template-columns: 1fr; }
+.nl .gallery-card { background: none; border: 0; border-radius: 0; overflow: visible; position: relative; }
+.nl .gallery-photo { aspect-ratio: 1; border-radius: 22px; background: var(--t1); overflow: hidden; position: relative; }
+.nl .gallery-card:nth-child(3n+2) .gallery-photo { background: var(--t2); }
+.nl .gallery-card:nth-child(3n) .gallery-photo { background: var(--t3); }
+.nl .gallery-thumbs { display: none; }
+.nl .gallery-body { padding: 12px 2px 0; gap: 4px; }
+.nl .gallery-title { font-weight: 600; font-size: 19px; letter-spacing: -.01em; }
+.nl .gallery-title-link { text-decoration: none; }
+.nl .gallery-desc { font-size: 15px; flex: none; }
+.nl .gallery-price { font: 600 18px var(--sans); color: var(--text); margin-top: 2px; }
+.nl .gallery-meta { font-size: 13px; }
+.nl .btn-sm { border-radius: 999px; background: transparent; border: 1.5px solid var(--text); color: var(--text); padding: 0 18px; min-height: 42px; font-size: 14px; box-shadow: none; }
+.nl .btn-buy, .nl .btn-buy:hover { background: var(--accent) !important; color: var(--on-accent) !important; border: 1.5px solid var(--accent) !important; box-shadow: none; font-size: 14px; font-weight: 600; padding: 0 18px; border-radius: 999px; }
+.nl .best-badge, .nl .preorder-badge { border-radius: 999px; font-size: 12px; font-weight: 600; padding: 2px 10px; }
+.nl .sale-sticker { top: 12px; left: 12px; border-radius: 999px; transform: none; min-width: 0; flex-direction: row; gap: 6px; padding: 5px 12px; box-shadow: none; }
+.nl .sale-sticker b { font-size: 13px; letter-spacing: 0; }
+.nl .sale-sticker span { font-size: 13px; }
+.nl .mode-options { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.nl .mode-option { border: 1px solid var(--border); border-radius: 22px; background: var(--surface2); padding: 22px; box-shadow: none; transform: none; }
+.nl .mode-title { font-weight: 600; font-size: 18px; display: block; }
+.nl .mode-sub { display: block; font-size: 14px; color: var(--muted); margin-top: 4px; }
+.nl .soon-card { border-radius: 22px; background: var(--surface2); border: 0; padding: 16px; }
+.nl .soon-photo { border-radius: 14px; }
+.nl .how-steps { gap: 28px; }
+.nl .how-num { background: none; color: var(--muted); width: auto; height: auto; justify-content: flex-start; font: 600 15px var(--sans); border-radius: 0; }
+.nl .how-num::before { content: "0"; }
+.nl .how-steps strong { font-size: 17px; }
+.nl .how-desc { font-size: 15px; }
+.nl-phone .how-steps { grid-template-columns: 1fr; }
+.nl .review { background: var(--surface2); border: 0; border-radius: 22px; padding: 22px; }
+.nl .review::after { display: none; }
+.nl .review blockquote { font-size: 16px; }
+.nl .review-stars-show { color: var(--text); font-size: 16px; }
+.nl .review-product { border: 0; border-radius: 14px; background: var(--surface); }
+.nl .review-product img { border-radius: 12px; }
+.nl .review-nav { display: none; }
+.nl .field-help { font-size: 14px; }
+.nl .alert { border-radius: 14px; }
+.nl .review-product img { max-height: 240px; }
