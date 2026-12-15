@@ -2985,6 +2985,17 @@ const STATES = {
     assert(/Dragon|organizer/i.test(await page.textContent('.review .review-product')), 'design name shown');
     await page.close();
   });
+  await check('Settings > Colors: one tap adds the Etsy colors that are missing and leaves the others', async () => {
+    const page = await open(fixtures());
+    await page.evaluate(asOwner('settings/colors'));
+    await page.waitForSelector('#add-etsy-colors');
+    const before = await page.evaluate(() => state.settingsDraft.colors.length);
+    await page.click('#add-etsy-colors');
+    await page.waitForSelector('#etsy-colors-done');
+    const r = await page.evaluate(() => { const c = state.settingsDraft.colors, names = c.map(x => x.name.toLowerCase()); return { n: c.length, dup: names.length - new Set(names).size, gold: c.find(x => x.name === 'Gold'), black: c.filter(x => x.name === 'Black').length }; });
+    assert(r.dup === 0 && r.black === 1 && r.gold.special === true && r.n >= before + 10, JSON.stringify(r));
+    await page.close();
+  });
   await check('make 10 color ideas: works on any design, one color per group, never repeats', async () => {
     const db = fixtures();
     db.settings.colors = ['Red', 'Green', 'Blue', 'Black', 'White', 'Orange', 'Gold', 'Purple', 'Brown', 'Beige', 'Teal', 'Silver'].map(n => ({ id: n.toLowerCase(), name: n, hex: '#808080' }));
