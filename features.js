@@ -8361,6 +8361,27 @@ function renderDesignSize(g) {
 
 
 // After sending a request: it stays on screen on My Requests (the page used to flash a message and move on).
+// The colors sold on the Etsy listings (names as on Etsy). One tap adds the ones the site's color list doesn't have yet; Save settings keeps them.
+const ETSY_COLORS = [
+  ['Black', '#1e1e24', false], ['White', '#f4f4f4', false], ['Blue', '#2a5db0', false], ['Brown', '#6b4226', false], ['Green', '#2e8b3d', false],
+  ['Orange', '#f28a1f', false], ['Pink', '#f06fa8', false], ['Red', '#d22b2b', false], ['Yellow', '#f5d130', false], ['Beige', '#d9c4a0', false],
+  ['Gold', '#d4af37', true], ['Silver', '#b8bcc4', true], ['Copper', '#b87333', true], ['Bronze', '#8c6b32', true]
+];
+function missingEtsyColors(d) {
+  const have = new Set((d.colors || []).map(c => String(c.name || '').trim().toLowerCase()));
+  return ETSY_COLORS.filter(c => !have.has(c[0].toLowerCase()));
+}
+function renderEtsyColorsButton(d) {
+  const n = missingEtsyColors(d).length;
+  return n ? ` <button class="btn-sm" type="button" id="add-etsy-colors" onclick="addEtsyColors()">Add my Etsy colors (${n} not here yet)</button>
+    <div class="field-help">Black, White, Blue, Brown, Green, Orange, Pink, Red, Yellow, Beige, and the metallics Gold, Silver, Copper and Bronze (those use the special rate). Colors you already have are left alone. Then tap Save settings.</div>` : ' <div class="field-help" id="etsy-colors-done">All your Etsy colors are already here.</div>';
+}
+function addEtsyColors() {
+  const d = state.settingsDraft;
+  if (!d) return;
+  missingEtsyColors(d).forEach(([name, hex, special]) => d.colors.push({ id: settingsId(), name, hex, special, hexManual: true }));
+  render();
+}
 // Confetti and fireworks over the page for a few seconds after a request is sent. Skipped for people who ask for less motion.
 function celebrate() {
   try {
