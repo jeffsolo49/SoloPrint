@@ -4558,6 +4558,22 @@ const STATES = {
     assert(db.messages.some(m => m.sender === 'customer' && m.via === 'site' && m.body === 'Great, thanks!'), 'customer message saved');
     await page.close();
   });
+  await check('new look preview: an owner-only page with the real designs, never shown to customers', async () => {
+    const db = fixtures();
+    const page = await open(db, { width: 1200 });
+    assert(!(await page.evaluate(() => !!document.querySelector('.nl'))), 'customers must not see the new look');
+    await page.evaluate(asOwner('newlook'));
+    await page.waitForSelector('.nl .gallery-card');
+    assert(await page.locator('.nl .gallery-card').count() >= 2, 'real designs shown');
+    assert(await page.evaluate(() => document.querySelector('.nl').hasAttribute('inert')), 'the preview cannot be tapped');
+    assert((await page.textContent('.nl-hero h1')).includes('made for you'));
+    assert((await page.textContent('.sub-nav')).includes('New look preview'), 'found under Help');
+    await page.click('#nl-phone');
+    assert(await page.evaluate(() => document.querySelector('.nl').classList.contains('nl-phone')), 'phone size');
+    await page.click('#nl-dark');
+    assert(await page.evaluate(() => document.querySelector('.nl').classList.contains('nl-dark')), 'dark colors');
+    await page.close();
+  });
   await check('practice order: both sides on one page, emails only in the chat, nothing saved or sent', async () => {
     const db = fixtures();
     const jobsBefore = JSON.stringify(db.jobs), messagesBefore = db.messages.length;
