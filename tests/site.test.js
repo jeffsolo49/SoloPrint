@@ -2966,6 +2966,7 @@ const STATES = {
     await page.waitForFunction(i => state.batches.find(b => b.id === i).phase === 'ready_to_ship', id);
     const q = await page.evaluate(i => { const b = state.batches.find(x => x.id === i); return [b.quietEmails.keys.includes('delivered') && b.quietEmails.keys.includes('final_payment_needed') && b.quietEmails.keys.includes('confirmed'), !!b.phaseHistory.order_received, !!b.phaseHistory.ready_to_ship]; }, id);
     assert(q.every(Boolean), JSON.stringify(q));
+    assert(await page.evaluate(i => { const b = state.batches.find(x => x.id === i); return isPaidInFull(b) && !!b.customerApprovedAt; }, id), 'skipped steps assumed done: paid and approved');
     await page.click(`#stage-estimate-${id}`);
     await page.waitForFunction(i => state.batches.find(b => b.id === i).phase === 'estimate' && !state.batches.find(b => b.id === i).phaseHistory.ready_to_ship, id);
     await page.evaluate(() => celebrate());
