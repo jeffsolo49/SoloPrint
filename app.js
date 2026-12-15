@@ -1586,6 +1586,12 @@ function renderReviewSummary(g) {
   if (photos) bits.push(`${photos} customer photo${photos === 1 ? '' : 's'}`);
   return `<div class="review-summary" id="review-summary" role="img" aria-label="${avg ? avg.toFixed(1) + ' out of 5 stars, ' : ''}${esc(bits.map(b => b.replace(/<[^>]+>/g, '')).join(', '))}">${bits.join(' · ')}</div>`;
 }
+// The product a review is about: its photo and name (taps open the design), so every review shows what was reviewed.
+function renderReviewProduct(design) {
+  if (!design) return '';
+  const photo = (design.photos || [])[0];
+  return `<button type="button" class="review-product" onclick="openWork('${esc(design.id)}')" aria-label="See ${esc(design.title)}">${photo ? thumbImg(photo, '', 'thumb') : ''}<span>${esc(design.title)}</span></button>`;
+}
 function renderReviews(reviews, title = t('reviewsTitle')) {
   if (!reviews.length || !featureOn('reviews')) return '';
   const many = reviews.length > 4;
@@ -1600,6 +1606,7 @@ function renderReviews(reviews, title = t('reviewsTitle')) {
       const design = r.designId && state.gallery.find(g => g.id === r.designId && g.published);
       return `<figure class="review">
         ${r.rating ? `<div class="review-stars-show" role="img" aria-label="${r.rating} out of 5 stars">${'★'.repeat(Math.floor(r.rating))}${r.rating % 1 ? '½' : ''}</div>` : ''}
+        ${renderReviewProduct(design)}
         <blockquote>“${esc(r.text)}”</blockquote>
         ${(r.photos || []).length ? `<div class="review-photos">${r.photos.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer"><img src="${esc(u)}" alt="Photo of the print from this review" loading="lazy" /></a>`).join('')}</div>` : ''}
         <figcaption>${esc(r.name || 'A customer')}${r.source === 'etsy' ? ' · on Etsy' : ''}${design ? ` · <button class="btn-link" type="button" onclick="openWork('${esc(design.id)}')">${esc(design.title)}</button>` : ''}</figcaption>

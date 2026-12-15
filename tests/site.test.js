@@ -2975,6 +2975,16 @@ const STATES = {
     assert(!page.errors.length, page.errors.join('; '));
     await page.close();
   });
+  await check('reviews show the photo and name of the product they are about', async () => {
+    const page = await open(fixtures());
+    await page.evaluate(async () => { await loadGallery(); setTab('gallery'); });
+    await page.waitForSelector('.review');
+    assert(await page.$('.review .review-product'), 'product shown on the review: ' + (await page.evaluate(() => document.querySelector('.review').outerHTML.slice(0, 300))));
+    const r = await page.evaluate(() => { const g = state.gallery.find(x => x.id === 'g1'); return [renderReviewProduct(g).includes(g.title), renderReviewProduct(null) === '']; });
+    assert(r[0] && r[1], JSON.stringify(r));
+    assert(/Dragon|organizer/i.test(await page.textContent('.review .review-product')), 'design name shown');
+    await page.close();
+  });
   await check('make 10 color ideas: works on any design, one color per group, never repeats', async () => {
     const db = fixtures();
     db.settings.colors = ['Red', 'Green', 'Blue', 'Black', 'White', 'Orange', 'Gold', 'Purple', 'Brown', 'Beige', 'Teal', 'Silver'].map(n => ({ id: n.toLowerCase(), name: n, hex: '#808080' }));

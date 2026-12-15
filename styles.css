@@ -1929,3 +1929,6 @@ html.jump-on .main:not(.owner-main) { scroll-margin-top: 76px; }
 
 .stage-set { margin: 6px 0; }
 .stage-now { background: #3d4fd6; color: #fff; border-color: #3d4fd6; font-weight: 700; }
+
+.review-product { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px; margin-bottom: 8px; background: transparent; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; text-align: left; color: inherit; font: inherit; font-weight: 600; min-height: 44px; }
+.review-product img { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; flex: none; }
