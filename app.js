@@ -2860,6 +2860,7 @@ function renderOwnerBatch(b) {
         ${renderOrderMenu(b, st)}
       </div>
       ${renderPayMarks(b)}
+      ${renderStageButtons(b)}
       <div class="desk-bar" aria-hidden="true">${DESK_STEPS.map((s, i) => `<i class="${i + 1 < st.n ? 'done' : i + 1 === st.n ? 'now' : ''}"></i>`).join('')}</div>
       ${b.designTerms && !beforeQuote(phase) ? `<div><span class="status quoted">${b.customerApprovedAt ? `Agreed to design terms ${esc(formatAustinTime(b.customerApprovedAt))}` : 'Design terms: waiting for them to agree'}</span></div>` : ''}
       ${joinSuggestion(b) ? `<div class="field-help"><strong>Joining pack?</strong> ${esc(joinSuggestion(b))}</div>` : ''}
@@ -5332,7 +5333,7 @@ async function submitBatch() {
   state.resumedDraft = false;
   state.clientTab = 'jobs';
   state.sentNote = { n: items.length, email: clientEmail, orderId: batch.id };
-  setTimeout(() => { render(); window.scrollTo(0, 0); }, 1200);
+  setTimeout(() => { render(); window.scrollTo(0, 0); celebrate(); }, 1200);
 }
 
 // ── OWNER ACTIONS ─────────────────────────────────────────────────────────
@@ -5612,6 +5613,36 @@ async function deskMark(id, kind) {
   await upsertBatch(b);
   render();
   softNote(amount > 0 ? `Saved: ${k.done({ balancePaid: amount, shippingDepositPaid: amount, refundSent: amount })}.` : 'Cleared.');
+}
+// Set the stage by hand: one button per stage. Never emails the customer (every step email is switched off for that save).
+const STAGE_BUTTONS = [
+  ['estimate', 'New request'], ['quote_sent', 'Quote sent'], ['order_received', 'Confirmed & printing'],
+  ['final_payment_needed', 'Printing done'], ['ready_to_ship', 'Ready to ship'], ['delivered', 'Shipped']
+];
+const STAGE_QUIET_KEYS = ['quote', 'confirmed', 'final_payment_needed', 'delivered', 'delivery_update', 'deposit', 'payment'];
+function renderStageButtons(b) {
+  const cur = (b.phase || 'estimate') === 'details_check' ? 'estimate' : (b.phase === 'production' ? 'order_received' : (b.phase || 'estimate'));
+  return `<div class="stage-set" role="group" aria-label="Set the stage by hand"><div class="field-help"><strong>Set the stage by hand</strong> (no email is sent to the customer):</div>
+    <div class="pay-marks">${STAGE_BUTTONS.map(([id, label]) => `<button type="button" class="btn-sm ${id === cur ? 'stage-now' : ''}" id="stage-${id}-${esc(b.id)}" aria-pressed="${id === cur}" onclick="deskSetStage('${esc(b.id)}', '${id}')">${label}</button>`).join('')}</div></div>`;
+}
+async function deskSetStage(id, phase) {
+  const b = state.batches.find(x => x.id === id);
+  const want = STAGE_BUTTONS.findIndex(s => s[0] === phase);
+  if (!b || want < 0) return;
+  const label = STAGE_BUTTONS[want][1];
+  if ((b.phase || 'estimate') === phase) return;
+  if (!confirm(`Set this order to "${label}"?\n\nNo email is sent to ${b.clientName || 'the customer'}. Payments are not changed (use the Mark buttons for those).`)) return;
+  const now = new Date().toISOString();
+  b.quietEmails = { at: now, keys: STAGE_QUIET_KEYS };
+  b.emailEdits = null;
+  const hist = { ...(b.phaseHistory || {}) };
+  STAGE_BUTTONS.forEach(([pid], k) => { if (k > want) delete hist[pid]; else if (k > 0 && !hist[pid]) hist[pid] = now; });
+  b.phaseHistory = hist;
+  b.phase = phase;
+  await adjustStockForOrder(b, want >= STAGE_BUTTONS.findIndex(s => s[0] === 'final_payment_needed'));   // filament is used once printing is done
+  await upsertBatch(b);
+  render();
+  softNote(`Stage set to "${label}". No email sent.`);
 }
 async function deskPrinted(id) {
   const b = state.batches.find(x => x.id === id);

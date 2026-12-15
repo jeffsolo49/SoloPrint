@@ -692,11 +692,11 @@ const STATES = {
     await owner.fill('#step-amount-2', '12.34');
     await owner.click('#order-2 button:has-text("Deposit received")');
     await mailChoice(owner);
-    await owner.waitForSelector('#order-2 button:has-text("Printing done")');
+    await owner.waitForSelector('#order-2 .next-step button:has-text("Printing done")');
     assert(db.jobs['2'].paymentStatus === 'deposit_received' && db.jobs['2'].depositAmount === 12.34 && db.jobs['2'].depositAt, JSON.stringify(db.jobs['2']));
     assert(db.jobs['2'].quietEmails && db.jobs['2'].quietEmails.keys.length === 0, 'emailing is the default');
     // now it's the printing step; printing done moves to the final payment (stock is taken then)
-    await owner.click('#order-2 button:has-text("Printing done")');
+    await owner.click('#order-2 .next-step button:has-text("Printing done")');
     await mailChoice(owner);
     await owner.waitForSelector('#order-2 button:has-text("Payment received")');
     // final payment with Email unticked: paid, ready to ship, and the receipt is quiet
@@ -2954,6 +2954,24 @@ const STATES = {
       return { text: CM_WATERMARK, lit };
     });
     assert(r.text === 'soloprint.vercel.app' && r.lit > 40, JSON.stringify(r));
+    await page.close();
+  });
+  await check('stages by hand: a button for every stage, no emails, and the celebration draws over the page', async () => {
+    const db = fixtures();
+    const page = await open(db);
+    await page.evaluate(asOwner('dashboard'));
+    const id = await page.evaluate(() => { const b = state.batches[0]; b.phase = 'quote_sent'; focusOwnerOrder(b.id); return b.id; });
+    for (const s of ['estimate', 'quote_sent', 'order_received', 'final_payment_needed', 'ready_to_ship', 'delivered']) await page.waitForSelector(`#stage-${s}-${id}`);
+    await page.click(`#stage-ready_to_ship-${id}`);
+    await page.waitForFunction(i => state.batches.find(b => b.id === i).phase === 'ready_to_ship', id);
+    const q = await page.evaluate(i => { const b = state.batches.find(x => x.id === i); return [b.quietEmails.keys.includes('delivered') && b.quietEmails.keys.includes('final_payment_needed') && b.quietEmails.keys.includes('confirmed'), !!b.phaseHistory.order_received, !!b.phaseHistory.ready_to_ship]; }, id);
+    assert(q.every(Boolean), JSON.stringify(q));
+    await page.click(`#stage-estimate-${id}`);
+    await page.waitForFunction(i => state.batches.find(b => b.id === i).phase === 'estimate' && !state.batches.find(b => b.id === i).phaseHistory.ready_to_ship, id);
+    await page.evaluate(() => celebrate());
+    assert(await page.evaluate(() => !!document.getElementById('celebrate-canvas')), 'celebration canvas');
+    assert(await page.evaluate(() => getComputedStyle(document.getElementById('celebrate-canvas')).pointerEvents === 'none'), 'never blocks taps');
+    assert(!page.errors.length, page.errors.join('; '));
     await page.close();
   });
   await check('make 10 color ideas: works on any design, one color per group, never repeats', async () => {

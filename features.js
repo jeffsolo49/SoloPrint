@@ -2546,6 +2546,8 @@ const OWNER_WIKI = [
     steps: ['In a design, add each part with its grams and starting color.', 'Tick "Optional add-on" for extras customers can choose (like a stand). Give it a price (for set-price designs) and extra print time.', 'Customers tick add-ons on the design page and pick a color per part.'], go: ['gallery'] },
   { id: 'color-map', area: 'Designs', title: 'Color ideas photo: show the design in any colors', keys: 'color ideas photo picture areas recolor background not a part join',
     steps: ['In a design, under "Color ideas photo", tap "Upload picture" (a picture where each part is a different solid color works best).', 'No picture yet? Open "Make the picture from 3D files (STL or 3MF)", choose one STL per part or a 3MF, switch off any part you want kept private (a clip, a mechanism), move the Detail slider left to simplify small features, and tap "Use these pictures". The files are read on your device only and are never uploaded; parts and areas are matched for you.', 'For each found area, pick which part it is. Leave the background and shadows as "Not a part". A red warning means an area looks like the background.', 'An area that belongs to several parts (like paws shared by \"Dog Paw\", \"Cat Paw\" and \"Both Paws\"): set it to one part, then tick \"Apply to ... too\" for each other part. The picture paints it with whichever of those parts is in the customer\'s order.', 'Use Join to put areas of one part together, or "Areas not split right?" to find fewer or more areas.', 'Add color ideas with "+ Add a color idea", "Re-use color ideas from another design" (copies its ideas, matching part names), "Make 10 color ideas for me" (named schemes from your colors, one color per group, respecting Limit colors) or "Paste several color ideas at once" (Name, color, color per line).'], go: ['gallery'] },
+  { id: 'set-stage', area: 'Orders', title: 'Set an order\'s stage by hand (no email)', keys: 'stage step phase status move set manually no email silently quote sent confirmed printing shipped',
+    steps: ['Open the order (Orders). Under the money buttons, "Set the stage by hand" has a button for every stage: New request, Quote sent, Confirmed & printing, Printing done, Ready to ship, Shipped.', 'Tap a stage and confirm. The order moves there and NO email is sent to the customer. Payments are not changed (use the Mark buttons).'], go: ['dashboard', ''] },
   { id: 'mark-paid', area: 'Orders', title: 'Mark products paid, shipping paid, shipping difference returned', keys: 'paid payment venmo received mark paid receipt amount shipping deposit refund returned difference postage',
     steps: ['Open the order (Orders). Under the name there are three buttons: "Mark products paid", "Mark shipping paid" and "Mark shipping difference returned".', 'Tap one and type the amount (it starts at the usual amount; 0 undoes it). For products you can also choose to email a receipt.', 'The button turns into a green tick with the amount. Tap it again to change the amount.', 'Shipping difference = the shipping deposit minus packaging and postage. Type what postage cost in Fix numbers (or with the tracking) and the amount is filled in for you.'], go: ['dashboard', ''] },
   { id: 'color-inbox', area: 'Designs', title: 'Color ideas customers send in', keys: 'color idea submitted inbox publish dismiss rename suggestion',
@@ -8359,6 +8361,33 @@ function renderDesignSize(g) {
 
 
 // After sending a request: it stays on screen on My Requests (the page used to flash a message and move on).
+// Confetti and fireworks over the page for a few seconds after a request is sent. Skipped for people who ask for less motion.
+function celebrate() {
+  try {
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    document.getElementById('celebrate-canvas')?.remove();
+    const cv = document.createElement('canvas');
+    cv.id = 'celebrate-canvas'; cv.setAttribute('aria-hidden', 'true');
+    cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9999;';
+    const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.width = Math.round(innerWidth * dpr), H = cv.height = Math.round(innerHeight * dpr);
+    document.body.appendChild(cv);
+    const ctx = cv.getContext('2d'), colors = ['#ff4d6d', '#ffd23f', '#4cc9f0', '#7ae582', '#b388ff', '#ff9f1c'], bits = [], sparks = [];
+    const rand = (a, b) => a + Math.random() * (b - a), start = performance.now();
+    for (let i = 0; i < 140; i++) bits.push({ x: rand(0, W), y: rand(-H * 0.6, 0), vx: rand(-1, 1) * dpr, vy: rand(2, 5) * dpr, w: rand(6, 11) * dpr, h: rand(3, 6) * dpr, r: rand(0, 6.28), vr: rand(-0.2, 0.2), c: colors[i % colors.length] });
+    const burst = () => { const x = rand(W * 0.15, W * 0.85), y = rand(H * 0.12, H * 0.45), c = colors[Math.floor(rand(0, colors.length))]; for (let i = 0; i < 46; i++) { const a = (i / 46) * 6.283, s = rand(2, 6) * dpr; sparks.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, c }); } };
+    let nextBurst = 250;
+    const frame = now => {
+      const t = now - start;
+      ctx.clearRect(0, 0, W, H);
+      if (t > nextBurst && t < 2600) { burst(); nextBurst += rand(350, 650); }
+      bits.forEach(b => { b.x += b.vx; b.y += b.vy; b.r += b.vr; ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.r); ctx.globalAlpha = Math.max(0, Math.min(1, (5200 - t) / 1200)); ctx.fillStyle = b.c; ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h); ctx.restore(); });
+      sparks.forEach(s => { s.x += s.vx; s.y += s.vy; s.vy += 0.06 * dpr; s.vx *= 0.985; s.life -= 0.014; if (s.life > 0) { ctx.globalAlpha = s.life; ctx.fillStyle = s.c; ctx.beginPath(); ctx.arc(s.x, s.y, 2.6 * dpr, 0, 6.283); ctx.fill(); } });
+      ctx.globalAlpha = 1;
+      if (t < 5400) requestAnimationFrame(frame); else cv.remove();
+    };
+    requestAnimationFrame(frame);
+  } catch (e) { /* a celebration is never worth an error */ }
+}
 function renderSentNote() {
   const n = state.sentNote;
   if (!n) return '';
