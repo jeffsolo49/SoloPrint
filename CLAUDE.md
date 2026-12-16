@@ -401,3 +401,7 @@ Designs > design form > "Color ideas photo" > fold "Make the picture from 3D fil
 ## New look preview (owner only)
 
 Owner Help > "New look preview" (`newlook` tab, `renderNewLookPage`, end of features.js): the real Shop home page (`renderGalleryTab`, settings, reviews) restyled in a modern look by CSS scoped under `.nl` at the end of styles.css (Hanken Grotesk loaded on that page only). The frame is `inert`, with Wide/Phone and Match device/Light/Dark buttons (`state.nlPhone`, `state.nlMode`). Customers never get it. Making it live would mean applying the `.nl` rules to the customer page (drop the `.nl-` hero/menu mock, use the real header).
+
+## Apps Script permission limit
+
+email/README.md "Limit what the script can do": the owner's `appsscript.json` has an explicit `oauthScopes` list (send_mail, external_request, scriptapp, drive, gmail.readonly), so Gmail is read-only even if `main` were compromised. Any Code.gs/Loader.gs change that uses a new Google service (Sheets, Calendar, Docs, Gmail send/modify...) needs its scope added to that list by the owner (tell them) and a re-Allow. Keep the list in the README in step with the services Code.gs uses.

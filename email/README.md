@@ -75,6 +75,30 @@ catch replies people send to your emails, the script reads your Gmail every 5 mi
 2. Pick `setupSchedules` and click **Run**. Google asks for permission again (now including Gmail): allow it.
 3. **Deploy → Manage deployments → edit (pencil) → Version: New version → Deploy**, so the web app uses it too.
 
+## Limit what the script can do in your Google account (recommended)
+
+The script's code comes from GitHub, so anyone who got code onto `main` could use whatever Google permissions the script has. This list caps that:
+Gmail is read-only (it can never delete or send from your inbox), and nothing outside the services below is allowed.
+
+1. In Apps Script, click the gear (**Project Settings**) and tick **Show "appsscript.json" manifest file in editor**.
+2. Open `appsscript.json`. Keep every line already there, and add this line right after the `"timeZone"` line (with the comma):
+
+```
+  "oauthScopes": [
+    "https://www.googleapis.com/auth/script.send_mail",
+    "https://www.googleapis.com/auth/script.external_request",
+    "https://www.googleapis.com/auth/script.scriptapp",
+    "https://www.googleapis.com/auth/drive",
+    "https://www.googleapis.com/auth/gmail.readonly"
+  ],
+```
+
+3. Click **Save**. Open https://myaccount.google.com/permissions, remove access for the script, then pick `setupSchedules` and click **Run** and allow the new (shorter) list.
+4. Pick `collectReplies` and **Run**: it should finish with no error. Then pick `sendTestEmail` and **Run**: you should get the test email.
+5. **Deploy → Manage deployments → edit → Version: New version → Deploy.**
+
+If a new feature ever uses another Google service (Sheets, Calendar, Docs...), it fails until its permission is added to this list and allowed again; Claude will say so when that happens.
+
 ## Changing the emails later
 
 To change the wording, use the **Emails** tab in owner mode on the site: no script changes needed.
