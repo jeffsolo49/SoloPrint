@@ -4574,6 +4574,26 @@ const STATES = {
     assert(await page.evaluate(() => document.querySelector('.nl').classList.contains('nl-dark')), 'dark colors');
     await page.close();
   });
+  await check('design page: reviews of that design (Etsy and SoloPrint) with a photo gallery, right under the order button', async () => {
+    const db = fixtures();
+    db.settings.reviews = [
+      { id: 'r1', name: 'Ann', text: 'Great', rating: 5, designId: 'g1', photos: ['https://img.test/r1.png'] },
+      { id: 'r2', name: 'Bo', text: 'Nice on Etsy', rating: 4.5, designId: 'g1', source: 'etsy', photos: ['https://img.test/r2.png'] },
+      { id: 'r3', name: 'Cy', text: 'Other design', rating: 5, designId: 'g2' }
+    ];
+    const page = await open(db, { width: 390, height: 844 });
+    await page.evaluate(() => setTab('gallery'));
+    await page.waitForSelector('.gallery-card');
+    await page.click('.gallery-card:has-text("Dragon Organizer") .gallery-title-link');
+    await page.waitForSelector('#design-reviews');
+    const txt = await page.textContent('#design-reviews');
+    assert(/Great/.test(txt) && /Nice on Etsy/.test(txt) && !/Other design/.test(txt), 'only this design\'s reviews');
+    assert(/on Etsy/.test(txt) && /on SoloPrint/.test(txt), 'each review says where it came from');
+    assert(await page.locator('#review-gallery img').count() === 2, 'a gallery of the review photos');
+    assert(await page.locator('#design-reviews .review-product').count() === 0, 'no repeated product picture on its own page');
+    assert(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1, 'no sideways scroll');
+    await page.close();
+  });
   await check('practice order: both sides on one page, emails only in the chat, nothing saved or sent', async () => {
     const db = fixtures();
     const jobsBefore = JSON.stringify(db.jobs), messagesBefore = db.messages.length;
