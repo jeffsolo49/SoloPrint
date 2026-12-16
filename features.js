@@ -8989,3 +8989,19 @@ function renderNewLookPage() {
     <div class="nl-body">${gal}</div>
   </div></div>`;
 }
+
+
+// Every review of this design (Etsy or SoloPrint) with a photo gallery of the pictures in them, right under the order
+// button on the design page. Reviews are matched to a design by `designId` (set when approved, or when Etsy reviews are imported).
+function renderDesignReviews(g) {
+  if (!featureOn('reviews')) return '';
+  const mine = (state.settings.reviews || []).filter(r => r.designId === g.id);
+  if (!mine.length) return '';
+  const pics = [];
+  mine.forEach(r => (r.photos || []).forEach(u => pics.push({ u, who: r.name || 'A customer' })));
+  const gallery = pics.length ? `<div class="review-gallery" id="review-gallery" aria-label="Photos from reviews of ${esc(g.title || 'this design')}">${pics.slice(0, 12).map(x =>
+    `<a href="${esc(x.u)}" target="_blank" rel="noopener noreferrer"><img src="${esc(x.u)}" alt="Photo from ${esc(x.who)}'s review" loading="lazy" /></a>`).join('')}</div>` : '';
+  const etsy = mine.filter(r => r.source === 'etsy').length, site = mine.length - etsy;
+  const from = [site ? `${site} on SoloPrint` : '', etsy ? `${etsy} on Etsy` : ''].filter(Boolean).join(' · ');
+  return `<div id="design-reviews">${gallery ? `<div class="card"><h3 class="card-title">Photos from reviews</h3>${gallery}</div>` : ''}${renderReviews(mine, `Reviews for this design (${from})`, true)}</div>`;
+}

@@ -2022,3 +2022,6 @@ html.jump-on .main:not(.owner-main) { scroll-margin-top: 76px; }
 .nl .field-help { font-size: 14px; }
 .nl .alert { border-radius: 14px; }
 .nl .review-product img { max-height: 240px; }
+
+.review-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+.review-gallery img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; display: block; border: 1px solid var(--border); }

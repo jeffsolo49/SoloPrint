@@ -1592,7 +1592,7 @@ function renderReviewProduct(design) {
   const photo = (design.photos || [])[0];
   return `<button type="button" class="review-product" onclick="openWork('${esc(design.id)}')" aria-label="See ${esc(design.title)}">${photo ? thumbImg(photo, '', 'thumb') : ''}<span>${esc(design.title)}</span></button>`;
 }
-function renderReviews(reviews, title = t('reviewsTitle')) {
+function renderReviews(reviews, title = t('reviewsTitle'), onDesign = false) {
   if (!reviews.length || !featureOn('reviews')) return '';
   const many = reviews.length > 4;
   const seed = state.reviewSeed || (state.reviewSeed = Math.random().toString(36).slice(2));
@@ -1609,7 +1609,7 @@ function renderReviews(reviews, title = t('reviewsTitle')) {
         <blockquote>“${esc(r.text)}”</blockquote>
         ${(r.photos || []).length ? `<div class="review-photos">${r.photos.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer"><img src="${esc(u)}" alt="Photo of the print from this review" loading="lazy" /></a>`).join('')}</div>` : ''}
         <figcaption>${esc(r.name || 'A customer')}${r.source === 'etsy' ? ' · on Etsy' : ' · on SoloPrint'}</figcaption>
-        ${renderReviewProduct(design)}
+        ${onDesign ? '' : renderReviewProduct(design)}
       </figure>`;
     }).join('')}</div>
       ${many ? '<button class="btn-sm review-nav" type="button" aria-label="More reviews" onclick="scrollReviews(this, 1)">›</button>' : ''}
@@ -4057,9 +4057,9 @@ function renderWorkDetail(g) {
       ${cmShown(g) ? '' : '<div class="field-help" id="color-next-step">You pick your color on the next step.</div>'}
 
     </div>
+    ${renderDesignReviews(g)}
     ${renderVideos(g)}
     ${renderCustomerPhotos(g)}
-    ${renderReviews(state.settings.reviews.filter(r => r.designId === g.id), 'Reviews for this design')}
     <div class="buy-bar-spacer" aria-hidden="true"></div>${renderBuyBar(g)}`;
 }
 
