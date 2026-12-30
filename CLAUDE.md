@@ -411,3 +411,7 @@ email/README.md "Limit what the script can do": the owner's `appsscript.json` ha
 ## Mark as done
 
 Order screen button "Mark as done" (`renderDoneButton`, `deskDone`, `deskUndone`; shown for orders that can't be timed out, i.e. printing or later) sets `doneAt`: `isMarkedDone` puts the order in the Done tab (`deskTone`), `orderNeeds` returns nothing, and `conversationStatus` says 'handled' for customer messages sent before `doneAt` (so no "Waiting on you"). A newer customer message reopens it by itself. Nothing is emailed; Code.gs doesn't know about it. "Not done: put it back" deletes `doneAt`.
+
+## Hidden colors (e.g. TPU)
+
+Settings > Colors: "Only on products I choose" sets `hidden` on a color (`cleanSettings`). `customerColors(gid)` / `stockedColors(gid)` / `partColorChoices(gid)` leave hidden colors out unless the design's `showColors` ([color ids], `cleanGalleryItem`, owner form `renderShowColorsField`, "Extra colors this design offers") lists them; pass the design id (`item.galleryId`, `g.id`) wherever customers pick colors. Owner edit forms still list every color.

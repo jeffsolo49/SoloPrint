@@ -444,7 +444,7 @@ function payWording(rec, rules) {
     howPaying: 'How paying works: you can pay in full, or pay a ' + pct + '% deposit first and the rest when your print is done. Paying in two parts means two separate Venmo payments.'
   };
   return { payIntro: 'To get in line, please pay in full with one Venmo payment.', secondPaymentNote: '', orPay: 'Pay',
-    howPaying: 'How paying works: one Venmo payment for the full price, after you approve your quote. There is no deposit.' };
+    howPaying: 'How paying works: one Venmo payment for the full price + shipping, after you approve your quote. If you do not have Venmo available, let me know.' };
 }
 // Orders made on the new request form carry `delivery` ('ship' or 'pickup') and pay everything at once, the
 // shipping deposit included (unless they will pick it up). Older orders (no `delivery`) keep how they were set up.
