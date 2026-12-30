@@ -9080,7 +9080,59 @@ function renderDesignReviews(g) {
   mine.forEach(r => (r.photos || []).forEach(u => pics.push({ u, who: r.name || 'A customer' })));
   const gallery = pics.length ? `<div class="review-gallery" id="review-gallery" aria-label="Photos from reviews of ${esc(g.title || 'this design')}">${pics.slice(0, 12).map(x =>
     `<a href="${esc(x.u)}" target="_blank" rel="noopener noreferrer"><img src="${esc(x.u)}" alt="Photo from ${esc(x.who)}'s review" loading="lazy" /></a>`).join('')}</div>` : '';
-  const etsy = mine.filter(r => r.source === 'etsy').length, site = mine.length - etsy;
-  const from = [site ? `${site} on SoloPrint` : '', etsy ? `${etsy} on Etsy` : ''].filter(Boolean).join(' · ');
+  const counts = {};
+  mine.forEach(r => { const k = reviewSourceName(r); counts[k] = (counts[k] || 0) + 1; });
+  const from = Object.keys(counts).map(k => `${counts[k]} on ${k}`).join(' · ');
   return `<div id="design-reviews">${gallery ? `<div class="card"><h3 class="card-title">Photos from reviews</h3>${gallery}</div>` : ''}${renderReviews(mine, `Reviews for this design (${from})`, true)}</div>`;
+}
+
+
+// Where a review came from: blank = SoloPrint.
+const REVIEW_SOURCES = [['', 'SoloPrint'], ['etsy', 'Etsy'], ['google', 'Google'], ['facebook', 'Facebook'], ['yelp', 'Yelp'], ['other', 'Somewhere else']];
+function reviewSourceName(r) {
+  if (r && r.source === 'other') return r.sourceName || 'elsewhere';
+  const hit = REVIEW_SOURCES.find(x => x[0] === (r && r.source || ''));
+  return hit ? hit[1] : 'SoloPrint';
+}
+// Owner: reviews added in this visit show first and open; the rest are folded (tap to open and edit).
+function reviewEditOrder(list) {
+  const fresh = state.reviewNew || [];
+  const idx = list.map((r, n) => n);
+  return [...idx.filter(n => fresh.includes(list[n].id)).reverse(), ...idx.filter(n => !fresh.includes(list[n].id))];
+}
+function addReviewByHand() {
+  const id = settingsId();
+  state.reviewNew = [...(state.reviewNew || []), id];
+  state.settingsDraft.reviews.push({ id, name: '', text: '', designId: '', source: '' });
+  render();
+}
+function reviewToggle(id, open) {
+  state.reviewOpen = (state.reviewOpen || []).filter(x => x !== id);
+  if (open) state.reviewOpen.push(id);
+}
+function renderReviewEditCard(r, n, designs) {
+  const isNew = (state.reviewNew || []).includes(r.id), open = isNew || (state.reviewOpen || []).includes(r.id);
+  const R = `state.settingsDraft.reviews[${n}]`;
+  const stars = r.rating ? `${r.rating}★` : 'no stars';
+  const summary = `<summary class="review-edit-sum"><strong>${esc(r.name || 'New review')}</strong> · ${esc(stars)} · on ${esc(reviewSourceName(r))}${(r.photos || []).length ? ` · ${(r.photos || []).length} photo${r.photos.length === 1 ? '' : 's'}` : ''}<span class="review-edit-snip">${esc((r.text || '').slice(0, 90))}</span><span class="btn-sm review-edit-open">Edit</span></summary>`;
+  return `<details class="item-block review-edit" ${open ? 'open' : ''} ontoggle="reviewToggle('${esc(r.id)}', this.open)">
+    ${summary}
+    <div class="field"><label>Customer name</label><input type="text" value="${esc(r.name)}" placeholder="Jane S." oninput="${R}.name = this.value" /></div>
+    <div class="field"><label>Design (optional)</label>
+      <select onchange="${R}.designId = this.value">
+        <option value="">Not linked to a design</option>
+        ${designs.map(g => `<option value="${esc(g.id)}" ${r.designId === g.id ? 'selected' : ''}>${esc(g.title || 'Untitled')}</option>`).join('')}
+      </select></div>
+    <div class="field"><label>Where it came from</label>
+      <select id="rv-source-${n}" onchange="${R}.source = this.value; render();">
+        ${REVIEW_SOURCES.map(x => `<option value="${x[0]}" ${(r.source || '') === x[0] ? 'selected' : ''}>${x[1]}</option>`).join('')}
+      </select></div>
+    ${r.source === 'other' ? `<div class="field"><label>Name of the place</label><input type="text" maxlength="30" value="${esc(r.sourceName || '')}" placeholder="e.g. Nextdoor" oninput="${R}.sourceName = this.value" /></div>` : ''}
+    <div class="field"><label>Review</label><textarea placeholder="What they said" oninput="${R}.text = this.value">${esc(r.text)}</textarea></div>
+    <div class="field"><label for="rv-stars-${n}">Stars</label><select id="rv-stars-${n}" onchange="${R}.rating = this.value ? Number(this.value) : null">
+      <option value="">No stars shown</option>${[5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1].map(v => `<option value="${v}" ${Number(r.rating) === v ? 'selected' : ''}>${v} star${v === 1 ? '' : 's'}</option>`).join('')}</select>
+      ${r.date ? `<div class="field-help">Date ${esc(r.date)}</div>` : ''}</div>
+    ${renderReviewPhotoEditor(r, n)}
+    <button class="btn-sm danger" type="button" onclick="state.settingsDraft.reviews.splice(${n}, 1); render();">Remove review</button>
+  </details>`;
 }
