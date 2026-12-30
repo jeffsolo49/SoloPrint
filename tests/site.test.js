@@ -3424,6 +3424,23 @@ const STATES = {
     await cust.close();
     await page.close();
   });
+  await check('review editor: old reviews fold, new ones open at the top, and each has a source', async () => {
+    const db = fixtures();
+    db.settings.reviews = [{ id: 'r1', name: 'Erin R', text: 'Great rack', rating: 5, source: '' }, { id: 'r2', name: 'Sam', text: 'Nice', rating: 4, source: 'etsy' }];
+    const page = await open(db);
+    await page.evaluate(asOwner('settings/about'));
+    await page.waitForSelector('.review-edit');
+    assert((await page.$$('.review-edit[open]')).length === 0, 'saved reviews start folded');
+    await page.evaluate(() => addReviewByHand());
+    const first = await page.evaluate(() => { const d = document.querySelector('.review-edit-grid .review-edit'); return { open: d.open, n: document.querySelectorAll('.review-edit[open]').length }; });
+    assert(first.open && first.n === 1, 'the new review is first and open: ' + JSON.stringify(first));
+    await page.selectOption('.review-edit[open] select[id^="rv-source-"]', 'other');
+    await page.fill('.review-edit[open] input[placeholder="e.g. Nextdoor"]', 'Nextdoor');
+    const name = await page.evaluate(() => reviewSourceName(state.settingsDraft.reviews[2]));
+    assert(name === 'Nextdoor', name);
+    await page.close();
+  });
+
   await check('hidden colors: a color marked "only on products I choose" shows just on designs that list it', async () => {
     const db = fixtures();
     db.settings.colors = [{ id: 'black', name: 'Black', hex: '#111111' }, { id: 'tpu', name: 'TPU Black', hex: '#222222', hidden: true }];

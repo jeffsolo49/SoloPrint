@@ -1608,7 +1608,7 @@ function renderReviews(reviews, title = t('reviewsTitle'), onDesign = false) {
         ${r.rating ? `<div class="review-stars-show" role="img" aria-label="${r.rating} out of 5 stars">${'★'.repeat(Math.floor(r.rating))}${r.rating % 1 ? '½' : ''}</div>` : ''}
         <blockquote>“${esc(r.text)}”</blockquote>
         ${(r.photos || []).length ? `<div class="review-photos">${r.photos.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer"><img src="${esc(u)}" alt="Photo of the print from this review" loading="lazy" /></a>`).join('')}</div>` : ''}
-        <figcaption>${esc(r.name || 'A customer')}${r.source === 'etsy' ? ' · on Etsy' : ' · on SoloPrint'}</figcaption>
+        <figcaption>${esc(r.name || 'A customer')}${' · on ' + esc(reviewSourceName(r))}</figcaption>
         ${onDesign ? '' : renderReviewProduct(design)}
       </figure>`;
     }).join('')}</div>
@@ -3331,7 +3331,8 @@ function cleanSettings(raw) {
       designId: /^[A-Za-z0-9_-]{1,64}$/.test(String(r && r.designId)) ? r.designId : '',
       photos: (Array.isArray(r && r.photos) ? r.photos : []).map(safeImageUrl).filter(Boolean).slice(0, 4),
       rating: Number(r && r.rating) >= 1 && Number(r.rating) <= 5 ? Math.round(Number(r.rating) * 2) / 2 : null,   // stars, in half steps
-      source: r && r.source === 'etsy' ? 'etsy' : '',   // imported from Etsy's reviews.json
+      source: ['etsy', 'google', 'facebook', 'yelp', 'other'].includes(r && r.source) ? r.source : '',   // where it came from ('' = SoloPrint); 'etsy' is also set by the reviews.json import
+      sourceName: cleanText(r && r.sourceName, 30).trim(),
       date: /^\d{4}-\d{2}-\d{2}$/.test(String(r && r.date)) ? r.date : ''
     })).filter(r => r.id && r.text),
     customerPhotos: (Array.isArray(d.customerPhotos) ? d.customerPhotos : []).slice(0, 60).map(p => ({
@@ -3735,27 +3736,8 @@ function renderOwnerSettingsPage() {
       ${renderReviewApprovals()}
       <div class="field-help">Add real reviews customers have given you, with their permission. They show on the home page, and on a design's page if you link them to it.</div>
       ${renderEtsyReviewImport(designs)}
-      ${d.reviews.map((r, n) => `
-        <div class="item-block" style="margin-bottom:10px;">
-          <div class="row2">
-            <div class="field"><label>Customer name</label><input type="text" value="${esc(r.name)}" placeholder="Jane S." oninput="state.settingsDraft.reviews[${n}].name = this.value" /></div>
-            <div class="field"><label>Design (optional)</label>
-              <select onchange="state.settingsDraft.reviews[${n}].designId = this.value">
-                <option value="">Not linked to a design</option>
-                ${designs.map(g => `<option value="${esc(g.id)}" ${r.designId === g.id ? 'selected' : ''}>${esc(g.title || 'Untitled')}</option>`).join('')}
-              </select>
-            </div>
-          </div>
-          <div class="field"><label>Review</label><textarea placeholder="What they said" oninput="state.settingsDraft.reviews[${n}].text = this.value">${esc(r.text)}</textarea></div>
-          <div class="row2">
-            <div class="field"><label for="rv-stars-${n}">Stars</label><select id="rv-stars-${n}" onchange="state.settingsDraft.reviews[${n}].rating = this.value ? Number(this.value) : null">
-              <option value="">No stars shown</option>${[5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1].map(v => `<option value="${v}" ${Number(r.rating) === v ? 'selected' : ''}>${v} star${v === 1 ? '' : 's'}</option>`).join('')}</select></div>
-            ${r.source === 'etsy' ? `<div class="field-help" style="align-self:end;">From Etsy${r.date ? `, ${esc(r.date)}` : ''}</div>` : ''}
-          </div>
-          ${renderReviewPhotoEditor(r, n)}
-          <button class="btn-sm danger" type="button" onclick="state.settingsDraft.reviews.splice(${n}, 1); render();">Remove review</button>
-        </div>`).join('')}
-      <button class="btn-sm" type="button" onclick="state.settingsDraft.reviews.push({ id: settingsId(), name: '', text: '', designId: '' }); render();">Add a review</button>
+      <div class="review-edit-grid">${reviewEditOrder(d.reviews).map(n => renderReviewEditCard(d.reviews[n], n, designs)).join('')}</div>
+      <button class="btn-sm" type="button" onclick="addReviewByHand()">Add a review</button>
     </div>
 `
   };
