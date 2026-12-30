@@ -3424,6 +3424,27 @@ const STATES = {
     await cust.close();
     await page.close();
   });
+  await check('mark as done: a shipped order with an unanswered customer message can be closed, and reopens if they write again', async () => {
+    const db = fixtures();
+    db.jobs['1'].phase = 'delivered'; db.jobs['1'].paymentStatus = 'payment_recieved';
+    db.messages.push({ id: 900, job_id: '1', sender: 'customer', via: 'site', subject: '', body: 'Thank you!', created_at: new Date(Date.now() - 3600e3).toISOString() });
+    const page = await open(db);
+    await page.evaluate(asOwner('dashboard'));
+    await page.waitForSelector('.desk-row');
+    await page.evaluate(() => { state.deskTab = 'need'; render(); openDeskOrder('1'); });
+    assert(await page.evaluate(() => deskTone(state.batches.find(b => b.id === '1'))) === 'need', 'waiting on the owner first');
+    await page.waitForSelector('#mark-done-1');
+    await page.click('#mark-done-1');
+    await page.waitForFunction(() => state.batches.find(b => b.id === '1').doneAt);
+    assert(db.jobs['1'].doneAt, 'saved on the order');
+    assert(await page.evaluate(() => deskTone(state.batches.find(b => b.id === '1'))) === 'done', 'it moved to Done');
+    assert(!(await page.evaluate(() => orderNeeds(state.batches.find(b => b.id === '1')).length)), 'needs nothing');
+    assert(!(await page.evaluate(() => conversationChip('1'))).includes('Waiting on you'), 'no waiting chip');
+    await page.evaluate(() => { state.messages.push({ id: '901', jobId: '1', sender: 'customer', via: 'site', subject: '', body: 'One more thing', at: new Date(Date.now() + 5000).toISOString() }); });
+    assert(await page.evaluate(() => deskTone(state.batches.find(b => b.id === '1'))) === 'need', 'a new message reopens it');
+    assert(!page.errors.length, page.errors.join('; '));
+    await page.close();
+  });
   await check('timed out: the owner archives a quiet order, it leaves the active tabs, and restoring brings it back', async () => {
     const db = fixtures();
     const page = await open(db);

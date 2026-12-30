@@ -405,3 +405,7 @@ Owner Help > "New look preview" (`newlook` tab, `renderNewLookPage`, end of feat
 ## Apps Script permission limit
 
 email/README.md "Limit what the script can do": the owner's `appsscript.json` has an explicit `oauthScopes` list (send_mail, external_request, scriptapp, drive, gmail.readonly), so Gmail is read-only even if `main` were compromised. Any Code.gs/Loader.gs change that uses a new Google service (Sheets, Calendar, Docs, Gmail send/modify...) needs its scope added to that list by the owner (tell them) and a re-Allow. Keep the list in the README in step with the services Code.gs uses.
+
+## Mark as done
+
+Order screen button "Mark as done" (`renderDoneButton`, `deskDone`, `deskUndone`; shown for orders that can't be timed out, i.e. printing or later) sets `doneAt`: `isMarkedDone` puts the order in the Done tab (`deskTone`), `orderNeeds` returns nothing, and `conversationStatus` says 'handled' for customer messages sent before `doneAt` (so no "Waiting on you"). A newer customer message reopens it by itself. Nothing is emailed; Code.gs doesn't know about it. "Not done: put it back" deletes `doneAt`.

@@ -2025,3 +2025,6 @@ html.jump-on .main:not(.owner-main) { scroll-margin-top: 76px; }
 
 .review-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
 .review-gallery img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; display: block; border: 1px solid var(--border); }
+
+.done-row { margin: 8px 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.btn-done { min-height: 44px; font-weight: 700; }

@@ -2437,6 +2437,7 @@ function ownerClientKey(b) { return String(b.clientEmail || '').trim().toLowerCa
 function orderNeeds(b) {
   const phase = b.phase || 'estimate', paid = isPaidInFull(b), out = [];
   if (isTimedOut(b)) return [['Timed out', 'slate']];
+  if (isMarkedDone(b)) return [];
   if (phase === 'estimate') out.push(['New request', 'red']);
   else if (phase === 'details_check') out.push(['Waiting for answers', 'slate']);
   else if (phase === 'quote_sent') out.push(b.customerApprovedAt ? ['Confirm order', 'red'] : ['Quote sent', 'slate']);
@@ -2445,6 +2446,32 @@ function orderNeeds(b) {
   else if (phase === 'ready_to_ship') out.push(['Ship it', 'red']);
   if (conversationStatus(b.id) === 'you') out.push(['Customer wrote', 'red']);
   return out;
+}
+// "Mark as done": the owner closes an order by hand (it goes to the Done tab, needs nothing). It reopens by itself if the customer writes again after that.
+function isMarkedDone(b) { return !!(b.doneAt && conversationStatus(b.id) !== 'you'); }
+function renderDoneButton(b) {
+  if (isTimedOut(b)) return '';
+  const id = esc(b.id);
+  if (isMarkedDone(b)) return `<div class="field-help done-note" id="done-note-${id}"><strong>Marked done ${fmtShort(b.doneAt)}.</strong> <button type="button" class="btn-sm" id="undo-done-${id}" onclick="deskUndone('${id}')">Not done: put it back</button></div>`;
+  if (canTimeOut(b)) return '';
+  return `<div class="done-row"><button type="button" class="btn-sm btn-done" id="mark-done-${id}" onclick="deskDone('${id}')">Mark as done</button> <span class="field-help">Moves it to the Done tab. Nothing is emailed.</span></div>`;
+}
+async function deskDone(id) {
+  const b = state.batches.find(x => x.id === id);
+  if (!b) return;
+  b.doneAt = new Date().toISOString();
+  await upsertBatch(b);
+  state.deskTab = 'done'; state.deskOpen = false;
+  render();
+  softNote('Marked done. It is in the Done tab.');
+}
+async function deskUndone(id) {
+  const b = state.batches.find(x => x.id === id);
+  if (!b) return;
+  delete b.doneAt;
+  await upsertBatch(b);
+  state.deskTab = deskTone(b); state.deskOrder = id;
+  render();
 }
 // An order the owner archived because the customer went quiet. It comes back by itself if they approve the quote or write again.
 function isTimedOut(b) {
@@ -2477,6 +2504,7 @@ async function deskRestore(id) {
 // Which tab an order sits in.
 function deskTone(b) {
   if (isTimedOut(b)) return 'timed';
+  if (isMarkedDone(b)) return 'done';
   if ((b.phase || 'estimate') === 'delivered') return conversationStatus(b.id) === 'you' ? 'need' : 'done';
   return orderNeeds(b).some(n => n[1] === 'red') ? 'need' : 'wait';
 }
@@ -2870,6 +2898,7 @@ function renderOwnerBatch(b) {
       </div>
       ${renderPayMarks(b)}
       ${renderStageButtons(b)}
+      ${renderDoneButton(b)}
       <div class="desk-bar" aria-hidden="true">${DESK_STEPS.map((s, i) => `<i class="${i + 1 < st.n ? 'done' : i + 1 === st.n ? 'now' : ''}"></i>`).join('')}</div>
       ${b.designTerms && !beforeQuote(phase) ? `<div><span class="status quoted">${b.customerApprovedAt ? `Agreed to design terms ${esc(formatAustinTime(b.customerApprovedAt))}` : 'Design terms: waiting for them to agree'}</span></div>` : ''}
       ${joinSuggestion(b) ? `<div class="field-help"><strong>Joining pack?</strong> ${esc(joinSuggestion(b))}</div>` : ''}

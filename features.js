@@ -2504,6 +2504,8 @@ const OWNER_WIKI = [
     steps: ['"Notes and photos" on an order holds your private notes: customers never see them.', 'The "About" fold shows your notes about that customer and their other orders.'] },
   { id: 'newlook', area: 'Help', title: 'See the new look (preview)', keys: 'new look style design fonts colors redesign modern preview theme',
     steps: ['Help > New look preview.', 'Shows your real home page (designs, reviews, about, how it works) in a modern style. Only you can see it; customers still see the current look.', 'Use Phone / Wide and Light / Dark to check it. Tapping inside the preview does nothing.'], go: ['newlook'] },
+  { id: 'mark-done', area: 'Orders', title: 'Mark an order as done', keys: 'done finished close complete archive waiting on you clear',
+    steps: ['Open the order and tap "Mark as done" under the customer\'s name.', 'It moves to the Done tab and stops showing "Waiting on you". Nothing is emailed.', 'If the customer writes again it comes back by itself. "Not done: put it back" undoes it.'], go: ['dashboard'] },
   { id: 'practice', area: 'Orders', title: 'Practice with a pretend order', keys: 'practice test pretend try training',
     steps: ['Help > Practice & preview.', 'Walk a pretend order through every step and see each email it would send. Nothing is saved or emailed.'], go: ['practice'] },
 
@@ -5325,7 +5327,12 @@ function messagesFor(jobId) { return (state.messages || []).filter(m => m.jobId 
 function conversationStatus(jobId) {
   const list = messagesFor(jobId);
   if (!list.length) return '';
-  return list[list.length - 1].sender === 'customer' ? 'you' : 'customer';
+  const last = list[list.length - 1];
+  if (last.sender !== 'customer') return 'customer';
+  // An order the owner marked done: messages up to then count as handled.
+  const b = state.batches.find(x => x.id === jobId);
+  if (b && b.doneAt && new Date(last.at) <= new Date(b.doneAt)) return 'handled';
+  return 'you';
 }
 function waitingOnYou() { return state.batches.filter(b => conversationStatus(b.id) === 'you'); }
 function conversationChip(jobId) {
