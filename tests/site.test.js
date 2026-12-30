@@ -3801,6 +3801,11 @@ const STATES = {
     assert(q.got >= 30 && q.got < 31.5 && (await page.textContent('#ec-price')) === '$' + q.item.toFixed(2), JSON.stringify(q));
     const big = await page.evaluate(() => etsyQuote(2000, 0, 15, shopRules(state.settings)));
     assert(big.ad === 100 && big.got >= 2000, JSON.stringify(big));
+    await page.click('#ec-to-site');
+    await page.selectOption('#ec-ad', '0');
+    await page.fill('#ec-ship', '0');
+    await page.fill('#ec-etsy', '28.99');
+    assert((await page.textContent('#ec-price')) === '$25.78', await page.textContent('#ec-out'));   // 28.99 x .905 - .45, rounded down
     assert(await page.evaluate(() => document.documentElement.scrollWidth) <= 390, 'sideways scroll');
     await page.addScriptTag({ content: AXE });
     const bad = await page.evaluate(async () => (await axe.run({ exclude: ['.build-badge'] }, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag22aa', 'best-practice'] } })).violations.map(v => v.id));

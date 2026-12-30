@@ -2040,3 +2040,4 @@ html.jump-on .main:not(.owner-main) { scroll-margin-top: 76px; }
 
 .quote-total { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; margin: 10px 0; border: 2px solid var(--accent, #4a6cf7); border-radius: 12px; font-size: 1.1rem; }
 .quote-total strong { font-size: 1.35rem; }
+.etsy-calc-way { display: flex; flex-wrap: wrap; gap: 8px; }
