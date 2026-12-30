@@ -2037,3 +2037,6 @@ html.jump-on .main:not(.owner-main) { scroll-margin-top: 76px; }
 .review-edit-snip { flex-basis: 100%; font-size: 0.85rem; color: var(--muted, #667); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .review-edit-open { margin-left: auto; }
 .review-edit:not([open]) .review-edit-sum { margin-bottom: 0; }
+
+.quote-total { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; margin: 10px 0; border: 2px solid var(--accent, #4a6cf7); border-radius: 12px; font-size: 1.1rem; }
+.quote-total strong { font-size: 1.35rem; }
