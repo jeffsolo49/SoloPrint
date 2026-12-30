@@ -131,14 +131,24 @@ function etsyQuote(now, ship, ad, rules) {
   const fees = paid * pct, adFee = Math.min(100, paid * a);
   return { item, ship: s, paid, pct: pct * 100, fees, fixed, ad: adFee, keep, got: paid - fees - fixed - adFee };
 }
+// The other way round: an Etsy item price to the SoloPrint price that leaves the same money (rounded down to the cent).
+function etsyReverseQuote(etsy, ship, ad, rules) {
+  const item = Number(etsy), s = Math.max(0, Number(ship) || 0);
+  if (!(item > 0)) return null;
+  const pct = Math.min(70, Math.max(0, Number(rules.etsyFeePct) || 0)) / 100, fixed = Math.max(0, Number(rules.etsyFeeFixed) || 0);
+  const paid = item + s, fees = paid * pct, adFee = Math.min(100, paid * (Number(ad) || 0) / 100), got = paid - fees - fixed - adFee;
+  return { item, ship: s, paid, pct: pct * 100, fees, fixed, ad: adFee, got, site: Math.max(0, Math.floor((got - s) * 100 + 1e-6) / 100) };
+}
 function renderEtsyCalcPage() {
-  const c = state.etsyCalc || (state.etsyCalc = { now: '', ship: '', ad: '0' });
+  const c = state.etsyCalc || (state.etsyCalc = { now: '', ship: '', ad: '0', reverse: false, etsy: '' });
   const field = (key, label) => `<div class="field"><label for="ec-${key}">${label}</label>
     <input type="number" id="ec-${key}" min="0" step="0.01" inputmode="decimal" value="${esc(c[key])}" oninput="etsyCalcInput('${key}', this.value)" /></div>`;
+  const way = (rev, id, label) => `<button type="button" class="sub-tab ${c.reverse === rev ? 'active' : ''}" id="${id}" aria-pressed="${c.reverse === rev}" onclick="state.etsyCalc.reverse = ${rev}; render(); document.getElementById('${id}')?.focus();">${label}</button>`;
   return `<div class="card" id="etsy-calculator">
     <h2 class="card-title">Etsy calculator</h2>
-    <p class="field-help" style="margin-top:0;">Type what you charge now. You get the Etsy price that leaves you the same money after Etsy's fees. Nothing is saved.</p>
-    <div class="row2">${field('now', 'Price you charge now ($)')}${field('ship', 'Shipping the buyer pays ($)')}</div>
+    <div class="etsy-calc-way" role="group" aria-label="Which way to work it out">${way(false, 'ec-to-etsy', 'SoloPrint → Etsy')}${way(true, 'ec-to-site', 'Etsy → SoloPrint')}</div>
+    <p class="field-help">${c.reverse ? 'Type an Etsy price. You get the SoloPrint price that leaves you the same money.' : "Type what you charge now. You get the Etsy price that leaves you the same money after Etsy's fees."} Nothing is saved.</p>
+    <div class="row2">${c.reverse ? field('etsy', 'Etsy price ($)') : field('now', 'Price you charge now ($)')}${field('ship', 'Shipping the buyer pays ($)')}</div>
     <div class="field"><label for="ec-ad">Could the sale come from an Etsy ad (Offsite Ads)?</label>
       <select id="ec-ad" onchange="etsyCalcInput('ad', this.value)">${[['0', 'No / ads off'], ['15', 'Yes, 15% (under $10,000 a year on Etsy)'], ['12', 'Yes, 12% (over $10,000 a year)']]
         .map(([v, l]) => `<option value="${v}" ${c.ad === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -148,17 +158,18 @@ function renderEtsyCalcPage() {
   </div>`;
 }
 function renderEtsyCalcResult() {
-  const c = state.etsyCalc, q = etsyQuote(c.now, c.ship, c.ad, shopRules(state.settings));
-  if (!q) return '<div class="price-preview-box">Type your current price to see the Etsy price.</div>';
+  const c = state.etsyCalc, rules = shopRules(state.settings), q = c.reverse ? etsyReverseQuote(c.etsy, c.ship, c.ad, rules) : etsyQuote(c.now, c.ship, c.ad, rules);
+  if (!q) return `<div class="price-preview-box">${c.reverse ? 'Type an Etsy price to see the SoloPrint price.' : 'Type your current price to see the Etsy price.'}</div>`;
   const row = (label, amount) => `<tr><th scope="row">${label}</th><td>${amount}</td></tr>`;
-  return `<div class="price-preview-box">List it on Etsy for <strong class="etsy-calc-price" id="ec-price">$${q.item.toFixed(2)}</strong>${q.ship ? ` plus $${q.ship.toFixed(2)} shipping` : ''}</div>
+  const answer = c.reverse ? q.site : q.item;
+  return `<div class="price-preview-box">${c.reverse ? 'Charge on SoloPrint' : 'List it on Etsy for'} <strong class="etsy-calc-price" id="ec-price">$${answer.toFixed(2)}</strong>${q.ship ? ` plus $${q.ship.toFixed(2)} shipping` : ''}</div>
     <table class="etsy-price-table"><tbody>
       ${row('Buyer pays (before tax)', `$${q.paid.toFixed(2)}`)}
       ${row(`Etsy fees (${Number(q.pct.toFixed(2))}%)`, `−$${q.fees.toFixed(2)}`)}
       ${row('Etsy fee per sale', `−$${q.fixed.toFixed(2)}`)}
       ${q.ad ? row('Etsy ad fee', `−$${q.ad.toFixed(2)}`) : ''}
       ${row('<strong>You get</strong>', `<strong>$${q.got.toFixed(2)}</strong>`)}
-      ${row('What you get now', `$${q.keep.toFixed(2)}`)}
+      ${c.reverse ? '' : row('What you get now', `$${q.keep.toFixed(2)}`)}
     </tbody></table>`;
 }
 function etsyCalcInput(key, value) {
@@ -2625,8 +2636,8 @@ const OWNER_WIKI = [
     steps: ['Tap "Read an Amazon invoice" (Money & Sales > Expenses, or Settings > Filament & colors > Stock on hand).', 'Pick the invoice PDF, the saved Order Details page, a screenshot or a photo.', 'Check what it read: only filament is added (glue, nozzles and so on are crossed out). Fix any color, grams or cost.', 'Tap "Add to purchases and stock": the cost goes into expenses, the grams onto that color\'s stock, and new colors into your colors.'], go: ['money'] },
   { id: 'ads', area: 'Money', title: 'Track what you spend on ads', keys: 'ads advertising facebook instagram flyers marketing',
     steps: ['Money & Sales > Ad costs: date, where the ad ran, amount, then "Add ad cost".', 'You see the total, a split by place, and ad cost per paid order. Etsy Ads go in the Etsy card instead.'], go: ['money'] },
-  { id: 'etsy-calc', area: 'Designs', title: 'Work out what to charge on Etsy', keys: 'etsy calculator price fees same profit charge markup offsite ads shipping',
-    steps: ['Designs > Etsy calculator.', 'Type the price you charge now, and the shipping the buyer pays if any.', 'Pick whether the sale could come from an Etsy ad. "List it on Etsy for" shows the price, with each fee under it.', '"Change the fees" opens Settings > Prices.'], go: ['etsycalc'] },
+  { id: 'etsy-calc', area: 'Designs', title: 'Work out what to charge on Etsy', keys: 'etsy calculator price fees same profit charge markup offsite ads shipping reverse soloprint site price',
+    steps: ['Designs > Etsy calculator.', 'To go the other way (Etsy price to SoloPrint price), tap "Etsy → SoloPrint" and type the Etsy price.', 'Type the price you charge now, and the shipping the buyer pays if any.', 'Pick whether the sale could come from an Etsy ad. "List it on Etsy for" shows the price, with each fee under it.', '"Change the fees" opens Settings > Prices.'], go: ['etsycalc'] },
   { id: 'etsy-upload', area: 'Money', title: 'Bring in Etsy sales (CSV files, a whole year at once)', keys: 'etsy csv orders order items statement upload import download data fees shipping labels',
     steps: ['On Etsy: Shop Manager, Settings, Options, Download Data. Download the Orders file (and Order Items for item names). For fees and labels: Finances, Monthly statements, Download CSV.', 'Money & Sales > Etsy sales > "Upload Etsy files". Pick all of them at once (up to 60, like two years).', 'Check the preview, then "Add to my sales". Uploading the same files again never counts anything twice; newer files add only what\'s new.'], go: ['money'] },
   { id: 'etsy-edit', area: 'Money', title: 'Fix or type an Etsy sale by hand; yearly summaries', keys: 'etsy edit sale by hand summary yearly activity material grams refund',
