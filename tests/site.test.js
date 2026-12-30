@@ -3424,6 +3424,23 @@ const STATES = {
     await cust.close();
     await page.close();
   });
+  await check('hidden colors: a color marked "only on products I choose" shows just on designs that list it', async () => {
+    const db = fixtures();
+    db.settings.colors = [{ id: 'black', name: 'Black', hex: '#111111' }, { id: 'tpu', name: 'TPU Black', hex: '#222222', hidden: true }];
+    const page = await open(db);
+    await page.evaluate(async () => { await loadGallery(); });
+    const r = await page.evaluate(() => {
+      const g = state.gallery[0];
+      const none = customerColors().map(c => c.id), plain = customerColors(g.id).map(c => c.id);
+      g.showColors = ['tpu'];
+      return { none, plain, withIt: customerColors(g.id).map(c => c.id), choices: partColorChoices(g.id).map(c => c.key), clean: cleanGalleryItem({ id: 'z', data: { title: 'Z', showColors: ['tpu', 'BAD!'] } }).showColors };
+    });
+    assert(!r.none.includes('tpu') && !r.plain.includes('tpu'), 'hidden by default: ' + JSON.stringify(r));
+    assert(r.withIt.includes('tpu') && r.choices.includes('tpu'), 'shown on a design that lists it');
+    assert(JSON.stringify(r.clean) === '["tpu"]', 'saved list is cleaned');
+    await page.close();
+  });
+
   await check('mark as done: a shipped order with an unanswered customer message can be closed, and reopens if they write again', async () => {
     const db = fixtures();
     db.jobs['1'].phase = 'delivered'; db.jobs['1'].paymentStatus = 'payment_recieved';

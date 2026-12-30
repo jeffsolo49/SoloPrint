@@ -1059,10 +1059,12 @@ function lowStockColors() {
   return state.settings.colors.filter(c => { const s = stockFor(c.id); return s && s.grams <= (Number.isFinite(s.low) ? s.low : currentRules().lowStockGrams); });
 }
 // Colors customers can pick: stocked ones that haven't run out.
-function customerColors() {
+// Colors ticked "Only on products I choose" (Settings > Colors) show only on designs that list them (`showColors`).
+function customerColors(gid) {
+  const g = gid ? (state.gallery || []).find(x => x.id === gid) : null, extra = (g && g.showColors) || [];
   const isBW = c => !c.special && /^(black|white)$/i.test(String(c.name).trim());
   const rank = c => (isBW(c) ? (/^black$/i.test(String(c.name).trim()) ? 0 : 1) : 2);
-  return state.settings.colors.filter(c => !c.outOfStock || isBW(c)).map((c, n) => [c, n]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]);
+  return state.settings.colors.filter(c => (!c.outOfStock || isBW(c)) && (!c.hidden || extra.includes(c.id))).map((c, n) => [c, n]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]);
 }
 
 // Grams each stocked color in an order uses (special order and leftover-roll colors are the customer's own roll).
@@ -2506,6 +2508,8 @@ const OWNER_WIKI = [
     steps: ['Help > New look preview.', 'Shows your real home page (designs, reviews, about, how it works) in a modern style. Only you can see it; customers still see the current look.', 'Use Phone / Wide and Light / Dark to check it. Tapping inside the preview does nothing.'], go: ['newlook'] },
   { id: 'mark-done', area: 'Orders', title: 'Mark an order as done', keys: 'done finished close complete archive waiting on you clear',
     steps: ['Open the order and tap "Mark as done" under the customer\'s name.', 'It moves to the Done tab and stops showing "Waiting on you". Nothing is emailed.', 'If the customer writes again it comes back by itself. "Not done: put it back" undoes it.'], go: ['dashboard'] },
+  { id: 'hidden-colors', area: 'Settings', title: 'Hide a color (like TPU) except on products I choose', keys: 'tpu hide color filament material only some products hidden extra',
+    steps: ['Settings > Colors: tick "Only on products I choose" on that color, then Save settings.', 'Designs > open the product > "Extra colors this design offers": tick the color for each product that can use it, then Save.', 'Everywhere else customers never see it.'], go: ['settings', 'colors'] },
   { id: 'practice', area: 'Orders', title: 'Practice with a pretend order', keys: 'practice test pretend try training',
     steps: ['Help > Practice & preview.', 'Walk a pretend order through every step and see each email it would send. Nothing is saved or emailed.'], go: ['practice'] },
 
@@ -3086,7 +3090,7 @@ function cleanDesignParts(list, withChoice) {
 }
 
 // Choices for a part: in-stock colors (or Black and White with no colors set up), keyed by color id or type.
-function partColorChoices() { return stockedColors().map(c => ({ ...c, key: c.colorId || c.filType })); }
+function partColorChoices(gid) { return stockedColors(gid).map(c => ({ ...c, key: c.colorId || c.filType })); }
 
 // "Only offer these colors": a part's `allowed` list (color ids). Parts in one group share a choice, so a group offers
 // only the colors every limited member allows (if that leaves nothing, no limit applies).
@@ -3140,7 +3144,7 @@ function applyPartColors(item, choicesIn) {
   if (item.baseMinutes > 0 || partMin > 0) item.knownMinutes = ((item.baseMinutes || 0) + partMin) * n;
   const parts = item.designParts.filter(p => p.include !== false);
   if (!parts.length) { item.extraColors = []; item.mainParts = ''; return; }
-  const choices = choicesIn || partColorChoices();
+  const choices = choicesIn || partColorChoices(item.galleryId);
   // A part with no color (or one that's out of stock now) gets White, else the first regular color.
   const fallback = defaultColor(choices.map(c => ({ ...c, special: c.filType === 'special' })));
   // A black and white scheme: the main body (the first required part and its group) White, every other part Black.
@@ -3235,7 +3239,7 @@ function reversePartColors(i) {
 }
 
 function renderPartColors(item, i) {
-  const choices = partColorChoices();
+  const choices = partColorChoices(item.galleryId);
   return `<fieldset class="part-colors">
     <legend>Choose a color for each part</legend>
     <div class="live-price" id="part-live-price-${i}" aria-live="polite">${renderCustomerPricePreview(item)}</div>
@@ -3814,6 +3818,20 @@ function renderColorLines(item, grams, rules) {
 // starting color, add-ons left off. Used for the price shown on the gallery and in the owner's design form.
 // `colors` ({ partId: colorKey }, optional): the colors a customer picked under Color ideas.
 // Owner-only hint under the design's flat fee box: the shop-wide fee plus this design's, added together.
+// Owner: which "Only on products I choose" colors (like TPU) this design offers.
+function renderShowColorsField(f) {
+  const hid = (state.settings.colors || []).filter(c => c.hidden);
+  if (!hid.length) return '';
+  return `<fieldset class="field" style="margin-top:12px;"><legend>Extra colors this design offers</legend>
+    <div class="field-help">These colors are hidden everywhere else. Tick the ones this design can be ordered in.</div>
+    ${hid.map(c => `<label class="special-order-check"><input type="checkbox" id="gallery-showcolor-${esc(c.id)}" ${(f.showColors || []).includes(c.id) ? 'checked' : ''} onchange="toggleShowColor('${esc(c.id)}', this.checked)" /> ${esc(c.name)}</label>`).join('')}
+  </fieldset>`;
+}
+function toggleShowColor(id, on) {
+  const f = state.galleryForm; if (!f) return;
+  f.showColors = (f.showColors || []).filter(x => x !== id);
+  if (on) f.showColors.push(id);
+}
 function renderFlatFeeField(f) {
   return `<div class="field" style="max-width:260px;margin-top:12px;"><label for="gallery-flatfee">Flat fee for this design only ($, optional)</label>
       <input type="number" id="gallery-flatfee" min="0" step="0.5" value="${esc(f.flatFee ?? '')}" placeholder="0" oninput="updateGalleryForm('flatFee', this.value); const n = document.getElementById('flatfee-total'); if (n) n.textContent = flatFeeSum(this.value)" />
@@ -4317,7 +4335,7 @@ function cmSavedAll() { try { return JSON.parse(localStorage.getItem(CM_SAVED_KE
 function cmSavedWrite(all) { try { localStorage.setItem(CM_SAVED_KEY, JSON.stringify(all)); } catch (e) { /* not kept */ } }
 // Saved combinations for a design, only those whose colors are all still available.
 function cmSavedFor(gid) {
-  const keys = partColorChoices().map(c => c.key);
+  const keys = partColorChoices(gid).map(c => c.key);
   return (cmSavedAll()[gid] || []).filter(s => s && s.colors && Object.values(s.colors).every(k => keys.includes(k)));
 }
 // The colors of the parts the customer gets: an add-on they haven't ticked doesn't count for "Reverse colors".
@@ -4332,7 +4350,7 @@ function reverseCmColors(id) {
   const colors = cmViewColors(id);
   const rev = reverseColors(cmOnShow(g, colors));
   if (!rev) return;
-  const v = cmView(g, cmCombosFor(g, partColorChoices()));
+  const v = cmView(g, cmCombosFor(g, partColorChoices(g.id)));
   v.own = { ...colors, ...rev };
   v.pick = 'own';
   refreshColorIdeas(id, 'cm-reverse');
@@ -4387,13 +4405,13 @@ function cmShown(g) { return featureOn('colorIdeas') && featureOn('designParts')
 function cmViewColors(id) {
   const g = state.gallery.find(x => x.id === id);
   if (!g || !cmShown(g)) return null;
-  const choices = partColorChoices(), combos = cmCombosFor(g, choices), v = cmView(g, combos);
+  const choices = partColorChoices(g.id), combos = cmCombosFor(g, choices), v = cmView(g, combos);
   const combo = combos.find(c => c.id === v.pick) || cmSavedPick(g, v);
   return cmPartColors(curParts(g), combo ? combo.colors : v.own, choices);
 }
 function renderColorIdeas(g) {
   if (!cmShown(g)) return '';
-  const choices = partColorChoices(), combos = cmCombosFor(g, choices), v = cmView(g, combos);
+  const choices = partColorChoices(g.id), combos = cmCombosFor(g, choices), v = cmView(g, combos);
   const colors = cmViewColors(g.id), opts = designOpts(g.id);
   const price = designEstimate(g, colors, opts), item = designEstimateItem(g, colors, opts);
   return `<div class="card color-ideas step-card step-2" id="color-ideas">
@@ -4453,7 +4471,7 @@ function refreshColorIdeas(id, focusId) {
 function setCmPick(id, pick) {
   const g = state.gallery.find(x => x.id === id);
   if (!g) return;
-  const v = cmView(g, cmCombosFor(g, partColorChoices()));
+  const v = cmView(g, cmCombosFor(g, partColorChoices(g.id)));
   // "Pick your own" starts from the colors on screen.
   if (pick === 'own' && v.pick !== 'own') v.own = cmViewColors(id);
   v.pick = pick;
@@ -4462,7 +4480,7 @@ function setCmPick(id, pick) {
 function setCmOwn(id, partId, key, k) {
   const g = state.gallery.find(x => x.id === id);
   if (!g) return;
-  const v = cmView(g, cmCombosFor(g, partColorChoices()));
+  const v = cmView(g, cmCombosFor(g, partColorChoices(g.id)));
   if (v.pick !== 'own') { v.own = cmViewColors(id); v.pick = 'own'; }   // changing a color starts your own mix
   const mine = curParts(g).find(p => p.id === partId);
   curParts(g).forEach(p => { if (p.id === partId || (mine && mine.group && p.group === mine.group)) v.own[p.id] = key; });
@@ -7769,9 +7787,9 @@ function applyShareParams(g) {
   if (!c && !v) return;
   if (v && (g.versions || []).some(x => x.id === v)) designOpts(g.id).version = v;
   if (c) {
-    const parts = curParts(g), keys = partColorChoices().map(x => x.key), own = {};
+    const parts = curParts(g), keys = partColorChoices(g.id).map(x => x.key), own = {};
     c.split(',').slice(0, 30).forEach(pair => { const [p, k] = pair.split(':'); if (parts.some(x => x.id === p) && keys.includes(k)) own[p] = k; });
-    if (Object.keys(own).length) { state.cmView = state.cmView || {}; state.cmView[g.id] = { pick: 'own', own: { ...cmPartColors(parts, {}, partColorChoices()), ...own } }; }
+    if (Object.keys(own).length) { state.cmView = state.cmView || {}; state.cmView[g.id] = { pick: 'own', own: { ...cmPartColors(parts, {}, partColorChoices(g.id)), ...own } }; }
   }
   try { const u = new URL(location.href); u.searchParams.delete('c'); u.searchParams.delete('v'); history.replaceState(history.state, '', u); } catch (e) { /* ignore */ }
 }
@@ -7801,7 +7819,7 @@ function restorePreorderPicks(g) {
   if ((g.versions || []).some(x => x.id === p.version)) o.version = p.version;
   if ((g.editions || []).some(x => x.id === p.edition)) o.edition = p.edition;
   o.side = p.side || ''; o.include = p.include || {}; o.logo = !!p.logo; o.acc = p.acc || {};
-  const keys = partColorChoices().map(x => x.key);
+  const keys = partColorChoices(g.id).map(x => x.key);
   if (p.pick === 'own' && p.own && Object.values(p.own).every(k => keys.includes(k))) { state.cmView = state.cmView || {}; state.cmView[g.id] = { pick: 'own', own: p.own }; }
   else if (p.pick) { state.cmView = state.cmView || {}; state.cmView[g.id] = { pick: p.pick, own: p.own || {} }; }
 }

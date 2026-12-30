@@ -1848,7 +1848,7 @@ function defaultColor(colors) {
   return named('black') || named('white') || colors.find(x => !x.special) || colors[0];
 }
 function ensureItemColor(item) {
-  const colors = customerColors();
+  const colors = customerColors(item.galleryId);
   if (!colors.length || item.colorId || isSpecialOrder(item)) return;
   const c = defaultColor(colors);
   item.colorId = c.id;
@@ -1858,7 +1858,7 @@ function ensureItemColor(item) {
 
 function renderFilamentPills(i, current) {
   const item = state.draftItems[i] || {};
-  const colors = customerColors();
+  const colors = customerColors(item.galleryId);
   ensureItemColor(item);
   // An extra color that is now the main color isn't an extra any more.
   const main = itemParts(item)[0];
@@ -1911,8 +1911,8 @@ function swatchHtml(c) {
 }
 
 // Colors a customer can add to a multi-color print: stocked colors, plus their leftover rolls.
-function stockedColors() {
-  const colors = customerColors();
+function stockedColors(gid) {
+  const colors = customerColors(gid);
   return colors.length
     ? colors.map(c => ({ name: c.name, colorId: c.id, filType: c.special ? 'special' : 'color', hex: c.hex }))
     : [{ name: 'Black', colorId: '', filType: 'black', hex: '#1e1e24' }, { name: 'White', colorId: '', filType: 'white', hex: '#f4f4f4' }];
@@ -1988,7 +1988,7 @@ function toggleExtraColor(i, n) {
 function pickColor(i, colorId) {
   const item = state.draftItems[i];
   if (!item) return;
-  const c = customerColors().find(x => x.id === colorId);
+  const c = customerColors(item.galleryId).find(x => x.id === colorId);
   item.colorId = c ? c.id : '';
   item.color = c ? c.name : '';
   item.filType = c ? (c.special ? 'special' : 'color') : 'special_order';
@@ -3316,6 +3316,7 @@ function cleanSettings(raw) {
       hex: /^#[0-9a-f]{6}$/i.test(String(c && c.hex)) && String(c.hex).toLowerCase() !== '#888888' ? c.hex : (guessColorHex(c && c.name) || '#888888'),
       special: !!(c && c.special),
       outOfStock: !!(c && c.outOfStock),
+      hidden: !!(c && c.hidden),   // only offered on the designs that list it
       rate: c && c.rate !== '' && c.rate !== null && c.rate !== undefined && Number(c.rate) >= 0 && Number(c.rate) <= 100000 ? Number(c.rate) : null,
       link: safeLink(c && c.link),
       description: cleanText(c && c.description, 300).trim(),
@@ -3788,6 +3789,7 @@ function renderColorSettingsCard(d) {
           <input type="color" id="color-hex-${n}" value="${esc(c.hex)}" aria-label="Color for ${esc(c.name || 'new color')}" oninput="state.settingsDraft.colors[${n}].hex = this.value; state.settingsDraft.colors[${n}].hexManual = true" style="width:46px;height:40px;padding:2px;" />
           <input type="text" value="${esc(c.name)}" aria-label="Color name" placeholder="e.g. Red" oninput="onColorNameInput(${n}, this.value)" onchange="sortSettingsColors()" style="flex:1;min-width:140px;" />
           <label style="display:flex;gap:6px;align-items:center;font-size:13px;"><input type="checkbox" ${c.special ? 'checked' : ''} onchange="state.settingsDraft.colors[${n}].special = this.checked" style="width:auto;" /> Special</label>
+          <label style="display:flex;gap:6px;align-items:center;font-size:13px;"><input type="checkbox" ${c.hidden ? 'checked' : ''} onchange="state.settingsDraft.colors[${n}].hidden = this.checked" style="width:auto;" /> Only on products I choose</label>
           <button class="btn-sm danger" type="button" onclick="state.settingsDraft.colors.splice(${n}, 1); render();" aria-label="Remove ${esc(c.name || 'color')}">Remove</button>
         </div>
         <div class="row2 color-extra">
@@ -3907,6 +3909,7 @@ function cleanGalleryItem(row) {
     editions: cleanEditions(data.editions),
     contrast: cleanContrast(data.contrast),
     colorFeeIncluded: data.colorFeeIncluded === true,
+    showColors: (Array.isArray(data.showColors) ? data.showColors : []).filter(x => typeof x === 'string' && /^[a-z0-9-]{1,40}$/.test(x)).slice(0, 30),
     flatFee: Math.min(1000, Math.max(0, Math.round((Number(data.flatFee) || 0) * 100) / 100)),   // this design's own flat fee, added to the shop-wide one
     packId: /^[A-Za-z0-9_-]{1,64}$/.test(String(data.packId)) ? data.packId : '',   // the joining pack's design
     accessories: [...new Set((Array.isArray(data.accessories) ? data.accessories : []).map(String).filter(x => /^[A-Za-z0-9_-]{1,64}$/.test(x)))].slice(0, 30),   // designs ordered as part of this one, not listed on their own
@@ -4352,6 +4355,7 @@ function renderOwnerGalleryPage() {
         <div class="field-help">Replaces the automated estimate. Leave blank to use print time and grams.</div>
       </div>
       ${renderFlatFeeField(f)}
+      ${renderShowColorsField(f)}
       ${renderSizeFields(f)}
       </div>
       <div class="form-col">
@@ -4405,7 +4409,7 @@ function editGalleryItem(id) {
     grams: g.grams ? String(g.grams) : '', price: g.price ? String(g.price) : '', published: g.published,
     videos: g.videos.map(id => `https://youtu.be/${id}`).join('\n'),
     parts: g.parts.map(p => ({ ...p, grams: p.grams ? String(p.grams) : '' })),
-    colorMap: g.colorMap ? JSON.parse(JSON.stringify(g.colorMap)) : null, flatFee: g.flatFee > 0 ? String(g.flatFee) : '', preorder: g.preorder, preorderReady: g.preorderReady, versions: g.versions.map(v => ({ ...v, parts: v.parts ? v.parts.map(p => ({ ...p, grams: p.grams ? String(p.grams) : '', allowed: (p.allowed || []).slice() })) : null, accessories: Array.isArray(v.accessories) ? v.accessories.slice() : null, colorMap: v.colorMap ? JSON.parse(JSON.stringify(v.colorMap)) : null })), packId: g.packId, accessories: (g.accessories || []).slice(), editions: g.editions.map(e => ({ ...e, merge: { ...e.merge } })), contrast: g.contrast, colorFeeIncluded: g.colorFeeIncluded
+    colorMap: g.colorMap ? JSON.parse(JSON.stringify(g.colorMap)) : null, flatFee: g.flatFee > 0 ? String(g.flatFee) : '', showColors: (g.showColors || []).slice(), preorder: g.preorder, preorderReady: g.preorderReady, versions: g.versions.map(v => ({ ...v, parts: v.parts ? v.parts.map(p => ({ ...p, grams: p.grams ? String(p.grams) : '', allowed: (p.allowed || []).slice() })) : null, accessories: Array.isArray(v.accessories) ? v.accessories.slice() : null, colorMap: v.colorMap ? JSON.parse(JSON.stringify(v.colorMap)) : null })), packId: g.packId, accessories: (g.accessories || []).slice(), editions: g.editions.map(e => ({ ...e, merge: { ...e.merge } })), contrast: g.contrast, colorFeeIncluded: g.colorFeeIncluded
   };
   render();
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -4414,7 +4418,7 @@ function editGalleryItem(id) {
 // The saved shape of a design (a gallery_items row).
 function galleryRowOf(g) {
   return { id: g.id, published: g.published, sort_order: g.sortOrder || 0, created_at: g.createdAt || new Date().toISOString(),
-    data: { title: g.title, description: g.description, photos: g.ownPhotos || g.photos || [], realPhotos: g.realPhotos || [], dims: g.dims || null, material: g.material || '', sizePhoto: g.sizePhoto || '', filType: g.filType, colorId: g.colorId || '', minutes: g.minutes, grams: g.grams, price: g.price || null, videos: g.videos || [], parts: g.parts || [], colorMap: g.colorMap || null, preorder: !!g.preorder, preorderReady: g.preorderReady || '', versions: g.versions || [], packId: g.packId || '', accessories: g.accessories || [], editions: g.editions || [], contrast: g.contrast || [], colorFeeIncluded: !!g.colorFeeIncluded, flatFee: g.flatFee || 0 } };
+    data: { title: g.title, description: g.description, photos: g.ownPhotos || g.photos || [], realPhotos: g.realPhotos || [], dims: g.dims || null, material: g.material || '', sizePhoto: g.sizePhoto || '', filType: g.filType, colorId: g.colorId || '', minutes: g.minutes, grams: g.grams, price: g.price || null, videos: g.videos || [], parts: g.parts || [], colorMap: g.colorMap || null, preorder: !!g.preorder, preorderReady: g.preorderReady || '', versions: g.versions || [], packId: g.packId || '', accessories: g.accessories || [], editions: g.editions || [], contrast: g.contrast || [], colorFeeIncluded: !!g.colorFeeIncluded, flatFee: g.flatFee || 0, showColors: g.showColors || [] } };
 }
 async function writeGalleryItem(g) {
   if (previewActive()) {
@@ -4446,7 +4450,7 @@ async function saveGalleryItem() {
     id: f.id,
     published: f.published,
     sort_order: existing ? existing.sortOrder : 0,
-    data: { title: f.title.trim(), description: f.description.trim(), photos: parseImageLinks(photoLines.filter(l => !isYoutubeLink(l)).join('\n')), realPhotos: parseImageLinks(f.realPhotos || '').slice(0, 5), dims: { h: f.dimH, w: f.dimW, d: f.dimD, unit: f.dimUnit }, material: f.material || '', sizePhoto: f.sizePhoto || '', videos, parts: f.parts || [], colorMap: f.colorMap || null, filType: f.filType, colorId: f.colorId || '', preorder: !!f.preorder, preorderReady: String(f.preorderReady || '').trim(), versions: f.versions || [], packId: f.packId || '', accessories: f.accessories || [], editions: (f.editions || []).map(e => ({ ...e, merge: e.mergeText !== undefined ? parseMerge(e.mergeText) : e.merge })), contrast: f.contrastText !== undefined ? f.contrastText.split(';').map(s => s.split('/').map(x => x.trim())) : f.contrast || [], colorFeeIncluded: !!f.colorFeeIncluded, flatFee: Math.max(0, Number(f.flatFee) || 0),
+    data: { title: f.title.trim(), description: f.description.trim(), photos: parseImageLinks(photoLines.filter(l => !isYoutubeLink(l)).join('\n')), realPhotos: parseImageLinks(f.realPhotos || '').slice(0, 5), dims: { h: f.dimH, w: f.dimW, d: f.dimD, unit: f.dimUnit }, material: f.material || '', sizePhoto: f.sizePhoto || '', videos, parts: f.parts || [], colorMap: f.colorMap || null, filType: f.filType, colorId: f.colorId || '', preorder: !!f.preorder, preorderReady: String(f.preorderReady || '').trim(), versions: f.versions || [], packId: f.packId || '', accessories: f.accessories || [], editions: (f.editions || []).map(e => ({ ...e, merge: e.mergeText !== undefined ? parseMerge(e.mergeText) : e.merge })), contrast: f.contrastText !== undefined ? f.contrastText.split(';').map(s => s.split('/').map(x => x.trim())) : f.contrast || [], colorFeeIncluded: !!f.colorFeeIncluded, showColors: (f.showColors || []).slice(), flatFee: Math.max(0, Number(f.flatFee) || 0),
       minutes: totalPrintMinutes(f.hours, f.minutes), price: parseFloat(f.price) || null,
       // No total grams typed: the parts' grams add up to it.
       grams: parseFloat(f.grams) || (f.parts || []).filter(p => !p.optional).reduce((s, p) => s + (Number(p.grams) || 0), 0) || null }
