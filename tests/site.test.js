@@ -500,6 +500,24 @@ const STATES = {
   });
 
   console.log('\nCustomer flows:');
+  await check('request form asks for a shipping address (not for pickup) and saves it on the order', async () => {
+    const db = fixtures();
+    const page = await open(db);
+    await page.fill('#client-name', 'Lee');
+    await page.fill('#client-email', 'lee@example.com');
+    await page.click('text=I have an idea');
+    await page.fill('#name-0', 'A stand');
+    await page.fill('#notes-0', 'A stand for my phone');
+    assert(await page.isVisible('#ship-address'), 'address box shows when shipping');
+    await page.click('#submit-btn');
+    await page.waitForTimeout(300);
+    assert(/address/i.test(await page.textContent('#submit-err')) && !Object.values(db.jobs).some(j => j.clientName === 'Lee'), 'blocked without an address');
+    await page.fill('#ship-address', '5 Oak St, Town, ST 11111');
+    await page.click('#submit-btn');
+    await requestSent(page);
+    assert(Object.values(db.jobs).find(j => j.clientName === 'Lee').shipAddress === '5 Oak St, Town, ST 11111', 'saved on the order');
+    await page.close();
+  });
   await check('submit a request: waits for review, saved through submit_job', async () => {
     const db = fixtures();
     const page = await open(db);
@@ -508,6 +526,7 @@ const STATES = {
     await page.click('text=I have an idea');
     await page.fill('#notes-0', 'A stand for my phone on the desk');
     await page.click('.swatch-pill:has-text("Red")');
+    await page.evaluate(() => { state.shipAddress = '1 Main St, Town, ST 12345'; });
     await page.click('#submit-btn');
     await requestSent(page);
     const job = Object.values(db.jobs).find(j => j.clientName === 'Sam');
@@ -529,10 +548,12 @@ const STATES = {
     const note = await page.textContent('.special-order-note');
     assert(/1 kg/.test(note) && /about \$20/.test(note) && /2 months/.test(note) && /keep any leftover/.test(note) && /Red TPU/.test(note), note);
     assert(/PLA unless noted/.test(await page.textContent('body')), 'PLA note missing');
+    await page.evaluate(() => { state.shipAddress = '1 Main St, Town, ST 12345'; });
     await page.click('#submit-btn');
     await page.waitForTimeout(200);
     assert(!Object.values(db.jobs).some(j => j.clientName === 'Lee'), 'sent without a special color name');
     await page.fill('#special-color-0', 'Red TPU');
+    await page.evaluate(() => { state.shipAddress = '1 Main St, Town, ST 12345'; });
     await page.click('#submit-btn');
     await requestSent(page);
     const job = Object.values(db.jobs).find(j => j.clientName === 'Lee');
@@ -583,6 +604,7 @@ const STATES = {
     const got = await page.evaluate(() => [document.querySelector('#client-name')?.value, document.querySelector('#notes-0')?.value, localStorage.getItem('soloprint_request_draft_v1')]);
     assert(got[0] === 'Dana' && got[1] === 'A name sign', 'draft was not restored ' + JSON.stringify(got));
     await page.fill('#client-email', 'dana@example.com');
+    await page.evaluate(() => { state.shipAddress = '1 Main St, Town, ST 12345'; });
     await page.click('#submit-btn');
     await requestSent(page);
     assert(!(await page.evaluate(() => localStorage.getItem('soloprint_request_draft_v1'))), 'draft not cleared after sending');
@@ -847,6 +869,7 @@ const STATES = {
     await page.fill('#client-email', 'sam@example.com');
     await page.click('text=I have an idea');
     await page.fill('#notes-0', 'A stand for my phone on the desk');
+    await page.evaluate(() => { state.shipAddress = '1 Main St, Town, ST 12345'; });
     await page.click('#submit-btn');
     await requestSent(page);
     const sam = Object.values(db.jobs).find(j => j.clientName === 'Sam');
@@ -931,10 +954,12 @@ const STATES = {
     assert(await page.inputValue('#special-color-0') === 'Red TPU', 'color should be the roll color');
     assert(await page.getAttribute('#special-color-0', 'readonly') !== null, 'roll color should be locked');
     await page.evaluate(() => updateDraft(0, 'grams', 600));
+    await page.evaluate(() => { state.shipAddress = '1 Main St, Town, ST 12345'; });
     await page.click('#submit-btn');
     await page.waitForTimeout(200);
     assert(/500 g left/.test(await page.textContent('#submit-err')), 'over-limit request should be stopped');
     await page.evaluate(() => updateDraft(0, 'grams', 400));
+    await page.evaluate(() => { state.shipAddress = '1 Main St, Town, ST 12345'; });
     await page.click('#submit-btn');
     await requestSent(page);
     const job = Object.values(db.jobs).find(j => j.items[0] && j.items[0].notes === 'Another case');
@@ -956,6 +981,7 @@ const STATES = {
     assert(/Which parts should be which color/.test(await page.textContent('.color-parts')), 'no parts question');
     await page.fill('#color-parts-0-0', 'the body');
     await page.fill('#color-parts-0-1', 'the eyes');
+    await page.evaluate(() => { state.shipAddress = '1 Main St, Town, ST 12345'; });
     await page.click('#submit-btn');
     await requestSent(page);
     await page.close();
@@ -1241,6 +1267,7 @@ const STATES = {
     await shop.evaluate(() => { state.draftItems[0].designParts[1].price = 0; state.draftItems[0].setPrice = 1; });   // tampered
     await shop.fill('#client-name', 'Max');
     await shop.fill('#client-email', 'max@example.com');
+    await shop.evaluate(() => { state.shipAddress = '1 Main St, Town, ST 12345'; });
     await shop.click('#submit-btn');
     await requestSent(shop);
     await shop.close();
@@ -1290,6 +1317,7 @@ const STATES = {
     await page.selectOption('#part-color-0-0', 'silk');
     await page.fill('#client-name', 'Ivy');
     await page.fill('#client-email', 'ivy@example.com');
+    await page.evaluate(() => { state.shipAddress = '1 Main St, Town, ST 12345'; });
     await page.click('#submit-btn');
     await requestSent(page);
     const job = Object.values(db.jobs).find(j => j.clientName === 'Ivy');
@@ -1326,12 +1354,14 @@ const STATES = {
     await page.click('[aria-label="Other colors in this print"] button:has-text("Red TPU")');
     await page.click('[aria-label="Other colors in this print"] button >> text=/^\\s*Red\\s*$/');
     await page.evaluate(() => updateDraft(0, 'grams', 1800));   // 600 g per color: more than the 500 g left
+    await page.evaluate(() => { state.shipAddress = '1 Main St, Town, ST 12345'; });
     await page.click('#submit-btn');
     await page.waitForTimeout(200);
     assert(/500 g left/.test(await page.textContent('#submit-err')), 'over-limit share should be stopped');
     await page.evaluate(() => updateDraft(0, 'grams', 300));
     const rate = await page.evaluate(() => itemRate(state.draftItems[0]));
     assert(Math.abs(rate - 0.016) < 1e-9, `rate ${rate} (Black and Red at 0.024, roll at 0)`);
+    await page.evaluate(() => { state.shipAddress = '1 Main St, Town, ST 12345'; });
     await page.click('#submit-btn');
     await requestSent(page);
     const job = Object.values(db.jobs).find(j => j.items[0] && j.items[0].notes === 'Two-tone case');
@@ -3208,6 +3238,7 @@ const STATES = {
     await page.check('#gift-on');
     await page.fill('#gift-name', 'Grandma');
     await page.fill('#gift-note', 'Happy birthday!');
+    await page.evaluate(() => { state.shipAddress = '1 Main St, Town, ST 12345'; });
     await page.click('#submit-btn');
     await requestSent(page);
     const job = Object.values(db.jobs).find(j => j.clientName === 'Test Person');
@@ -3424,6 +3455,24 @@ const STATES = {
     await cust.close();
     await page.close();
   });
+  await check('quote form: a running total for orders with more than one item', async () => {
+    const db = fixtures();
+    db.jobs.t1 = { id: 't1', clientName: 'Pat', clientEmail: 'pat@example.com', createdAt: ago(60), phase: 'estimate', paymentStatus: 'unpaid',
+      items: [{ name: 'A', mode: 'idea', qty: 1, filType: 'black', minutes: 60, grams: 100 }, { name: 'B', mode: 'idea', qty: 2, filType: 'black', minutes: 30, grams: 50 }] };
+    const page = await open(db);
+    await page.evaluate(asOwner('dashboard'));
+    await page.evaluate(showOrder('t1'));
+    await page.waitForSelector('#quote-total-t1');
+    const want = await page.evaluate(() => { const r = currentRules(); return calcPerPrint(60, 100, { filType: 'black' }, r) + 2 * calcPerPrint(30, 50, { filType: 'black' }, r); });
+    const got = await page.evaluate(() => parseFloat(document.querySelector('#quote-total-t1 strong').textContent.replace('$', '')));
+    assert(Math.abs(got - want) < 0.011, `${got} vs ${want}`);
+    await page.fill('#ograms-t1-0', '200');
+    await page.waitForTimeout(100);
+    const after = await page.evaluate(() => parseFloat(document.querySelector('#quote-total-t1 strong').textContent.replace('$', '')));
+    assert(after > got, 'total follows what is typed');
+    await page.close();
+  });
+
   await check('review editor: old reviews fold, new ones open at the top, and each has a source', async () => {
     const db = fixtures();
     db.settings.reviews = [{ id: 'r1', name: 'Erin R', text: 'Great rack', rating: 5, source: '' }, { id: 'r2', name: 'Sam', text: 'Nice', rating: 4, source: 'etsy' }];
@@ -3612,6 +3661,7 @@ const STATES = {
     await page.click('#buy-bar-btn');
     await page.waitForSelector('#client-name');
     await page.fill('#client-name', 'Casey'); await page.fill('#client-email', 'casey@example.com');
+    await page.evaluate(() => { state.shipAddress = '1 Main St, Town, ST 12345'; });
     await page.click('#submit-btn');
     await requestSent(page);
     await page.waitForSelector('#sent-note');
@@ -3634,6 +3684,7 @@ const STATES = {
       await page.click('#buy-bar-btn');
       await page.waitForSelector('#client-name');
       await page.fill('#client-name', 'Pat'); await page.fill('#client-email', 'pat@example.com');
+      await page.evaluate(() => { state.shipAddress = '1 Main St, Town, ST 12345'; });
       await page.click('#submit-btn');
       await requestSent(page);
       await page.waitForSelector('#sent-note');
@@ -3840,6 +3891,7 @@ const STATES = {
     await page.fill('#notes-0', 'A phone stand');
     for (let t = 0; t < 60 && !db.drafts['kim@example.com']; t++) await page.waitForTimeout(100);
     assert(db.drafts['kim@example.com'] && db.drafts['kim@example.com'].data.items[0].notes === 'A phone stand', `draft ${JSON.stringify(db.drafts)}`);
+    await page.evaluate(() => { state.shipAddress = '1 Main St, Town, ST 12345'; });
     await page.click('#submit-btn');
     await requestSent(page);
     for (let t = 0; t < 30 && db.drafts['kim@example.com']; t++) await page.waitForTimeout(100);
@@ -3974,6 +4026,7 @@ const STATES = {
     assert(/\$12\.00/.test(preview) && !(await page.$('#customer-price-preview-0 .price-breakdown')) && !(await page.$('.time-toggle')), 'request form shows a calculation for a set price');
     await page.fill('#client-name', 'Ann'); await page.fill('#client-email', 'ann@example.com');
     await page.evaluate(() => { state.draftItems[0].setPrice = 1; });   // a tampered price
+    await page.evaluate(() => { state.shipAddress = '1 Main St, Town, ST 12345'; });
     await page.click('#submit-btn');
     await requestSent(page);
     await page.close();
@@ -4046,6 +4099,7 @@ const STATES = {
     await page.click('text=I have an idea');
     await page.fill('#notes-0', 'Another one');
     await page.evaluate(() => { state.draftItems[0].ownerPrice = 0; });
+    await page.evaluate(() => { state.shipAddress = '1 Main St, Town, ST 12345'; });
     await page.click('#submit-btn');
     await requestSent(page);
     const sent = Object.values(db.jobs).find(j => j.id !== 'e1' && j.clientEmail === 'pat@example.com');
@@ -4518,6 +4572,7 @@ const STATES = {
     assert(Math.abs(after - before - 1.5) < 0.001, `logo adds $1.50: ${before} -> ${after}`);
     await page.fill('#client-name', 'Lee');
     await page.fill('#client-email', 'lee@example.com');
+    await page.evaluate(() => { state.shipAddress = '1 Main St, Town, ST 12345'; });
     await page.click('#submit-btn');
     await requestSent(page);
     const job = Object.values(db.jobs).find(j => j.clientName === 'Lee');

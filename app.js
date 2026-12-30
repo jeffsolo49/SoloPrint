@@ -629,6 +629,7 @@ function normalizeBatch(batch) {
     checkoutPay: cleanCheckoutPay(batch.checkoutPay),   // what they were offered to pay by Venmo at checkout (the automated price)
     gift: cleanGift(batch.gift),   // "this is a gift": who for and a message
     delivery: batch.delivery === 'pickup' || batch.delivery === 'ship' ? batch.delivery : undefined,   // ship it (pays the shipping deposit) or pickup; missing = an older order
+    shipAddress: cleanText(batch.shipAddress, 300).trim(),   // where to mail it (asked on the request form)
     preorderEta: cleanText(batch.preorderEta, 80).trim(),   // owner's expected print and ship time for a pre-order
     deliveryTracking: cleanText(batch.deliveryTracking, 200),
     deliveryDate: cleanText(batch.deliveryDate, 100),
@@ -3006,11 +3007,12 @@ function renderQuoteForm(b) {
     ${b.items.map((it, i) => renderOwnerItem(b.id, it, i)).join('')}
     ${checks.flat().filter(c => !c.ok).map(c => `<div class="roll-check bad">⚠ ${esc(c.text)}</div>`).join('')}
     ${renderOwnerCharges(b)}
+    ${b.items.length > 1 || b.items.some(it => it.qty > 1) ? `<div class="quote-total" id="quote-total-${b.id}" role="status">${quoteTotalHtml(b)}</div>` : ''}
     ${renderDetailsCheck(b)}
     ${hasSpecial ? `
       <div class="field special-order">
         <label for="special-cost-${b.id}">Special order roll cost ($)</label>
-        <input type="number" id="special-cost-${b.id}" min="0" step="0.01" value="${(rollProblem && !Number.isFinite(b.specialOrderCost) ? currentRules().rollCost : specialOrderCost(b)).toFixed(2)}" />
+        <input type="number" id="special-cost-${b.id}" min="0" step="0.01" oninput="updateQuoteTotal('${b.id}')" value="${(rollProblem && !Number.isFinite(b.specialOrderCost) ? currentRules().rollCost : specialOrderCost(b)).toFixed(2)}" />
         <div class="field-help">The full ${fmtRoll(currentRules().rollGrams)} roll, charged instead of material. Usually about $${currentRules().rollCost}. Use 0 when they're printing from their own leftover roll (within ${currentRules().rollMonths} months).</div>
       </div>` : ''}
     <label class="special-order-check" style="font-size:14px;margin-top:4px;"><input type="checkbox" id="terms-${b.id}" ${hasCustomDesign(b) ? 'checked' : ''} />
@@ -3033,6 +3035,7 @@ function renderOrderFolds(b, st) {
     ${renderSendEmailFold(b)}
     ${renderFulfilment(b)}
     <details class="desk-fold" ${b.gift ? 'open' : ''}><summary>Their request (${b.items.length} item${b.items.length === 1 ? '' : 's'}, sent ${esc(createdLabel)})${b.gift ? ' · GIFT' : ''}</summary>
+      ${b.shipAddress ? `<div class="alert" id="ship-address-owner" style="display:block;white-space:pre-line;"><strong>Ship to:</strong> ${esc(b.shipAddress)}</div>` : ''}
       ${b.checkoutPay && b.checkoutPay.amount ? `<div class="alert" id="checkout-owner-note" style="display:block;"><strong>Offered Venmo at checkout: $${Number(b.checkoutPay.amount).toFixed(2)}.</strong> Look for it in Venmo. If your quote comes out different, refund the difference or ask for more.</div>` : ''}
       ${b.delivery === 'pickup' ? `<div class="alert" style="display:block;"><strong>Pickup: no shipping deposit.</strong> Arrange where and when with the customer.</div>` : ''}
       ${b.gift ? `<div class="alert" style="display:block;"><strong>${esc(giftLine(b))}</strong><div class="field-help">Put their message in the box.</div></div>` : ''}
@@ -5314,6 +5317,11 @@ async function submitBatch() {
     it.name = it.link ? (nameFromUrl(it.link) || 'Model from link') : (words ? `Custom: ${words}` : 'Custom design');
   });
 
+  if (state.delivery !== 'pickup' && !String(state.shipAddress || '').trim()) {
+    showAlert('submit-err', 'Please type the address I should mail it to (or choose pickup).', 'error');
+    document.getElementById('ship-address')?.focus();
+    return;
+  }
   const btn = document.getElementById('submit-btn');
   btn.disabled = true; btn.textContent = 'Submitting...';
 
@@ -5329,6 +5337,7 @@ async function submitBatch() {
     })),
     gift: cleanGift(state.gift),
     delivery: state.delivery === 'pickup' ? 'pickup' : 'ship',
+    shipAddress: state.delivery === 'pickup' ? '' : cleanText(state.shipAddress, 300).trim(),
     status: 'pending',
     phase: 'estimate',
     paymentStatus: 'unpaid',
@@ -5356,6 +5365,7 @@ async function submitBatch() {
   state.draftItems = [blankItem()];
   state.gift = { on: false, name: '', note: '' };
   state.delivery = 'ship';
+  state.shipAddress = '';
   clearDraft();
   clearServerDraft(clientEmail);
   state.resumedDraft = false;
@@ -5365,9 +5375,33 @@ async function submitBatch() {
 }
 
 // ── OWNER ACTIONS ─────────────────────────────────────────────────────────
+// The quote's running total (all items, the special roll and added charges), worked out from what's typed in the boxes.
+function quoteTotalHtml(b) {
+  const rules = rulesFor(b);
+  let sum = 0, missing = 0;
+  b.items.forEach((it, i) => {
+    const val = id => { const el = document.getElementById(id); return el ? parseFloat(el.value) : NaN; };
+    const mEl = document.getElementById(`mins-${b.id}-${i}`);
+    const mins = mEl ? parseFloat(mEl.value) : Number(it.minutes), grams = document.getElementById(`ograms-${b.id}-${i}`) ? val(`ograms-${b.id}-${i}`) : Number(it.grams);
+    const c = { ...it, minutes: mins || 0, grams: grams || 0, designFee: ownerDesignFee(it), extraColors: (it.extraColors || []).map((p, j) => { const g = val(`ograms-${b.id}-${i}-x${j}`); return { ...p, grams: g > 0 ? g : (document.getElementById(`ograms-${b.id}-${i}-x${j}`) ? null : p.grams) }; }) };
+    const set = fixedPrice({ ...c, setPrice: ownerSetPrice(it) });
+    if (set !== null) { sum += (set + addOnCharge(c, rules)) * (it.qty || 1); return; }
+    if (!mins || !grams) { missing++; return; }
+    sum += calcPerPrint(mins, grams, c, rules) * (it.qty || 1);
+  });
+  const roll = document.getElementById(`special-cost-${b.id}`);
+  sum += b.items.some(usesRolls) ? (roll ? (parseFloat(roll.value) || 0) : specialOrderCost(b)) : 0;
+  sum += extraChargesTotal(b);
+  return `<span>Total${missing ? ` so far (${missing} item${missing === 1 ? '' : 's'} still need time and grams)` : ''}</span><strong>$${sum.toFixed(2)}</strong>`;
+}
+function updateQuoteTotal(batchId) {
+  const b = state.batches.find(x => x.id === batchId), el = document.getElementById(`quote-total-${batchId}`);
+  if (b && el) el.innerHTML = quoteTotalHtml(b);
+}
 function previewOwnerItem(batchId, i) {
   const batch = state.batches.find(b => b.id === batchId);
   if (!batch) return;
+  setTimeout(() => updateQuoteTotal(batchId), 0);
   const it    = batch.items[i];
   const mins  = parseFloat((document.getElementById(`mins-${batchId}-${i}`)   || {value:''}).value);
   const grams = parseFloat((document.getElementById(`ograms-${batchId}-${i}`) || {value:''}).value);

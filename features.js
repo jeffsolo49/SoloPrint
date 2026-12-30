@@ -5453,7 +5453,7 @@ function growMessageBoxes() { document.querySelectorAll('textarea.autogrow').for
 // Your first message on an order starts from your "first message" wording (Settings > Wording).
 function firstReplyText(b) {
   const first = String(b.clientName || '').trim().split(/\s+/)[0] || 'there';
-  return t('firstReply').replace(/\{name\}/g, first).replace(/\{item\}/g, orderTitle(b));
+  return t('firstReply').replace(/\{name\}/g, first).replace(/\{item\}/g, (b.items || []).length > 1 ? `your ${b.items.length} items` : orderTitle(b));
 }
 function ownerMessageDraft(b) {
   state.msgDrafts = state.msgDrafts || {};
@@ -8276,6 +8276,13 @@ function refreshBuyBar(id) {
 
 // The request form's last stop: the pre-order check, the gift option and the current wait, in one card.
 // Ship it (the shipping deposit is part of the one payment) or pick it up (no shipping charge).
+// Shipping address: asked when it will be mailed (not for pickup). Kept on the order as `shipAddress`.
+function renderShipAddress() {
+  if (state.delivery === 'pickup') return '';
+  return `<div class="field" id="ship-address-field"><label for="ship-address">Shipping address</label>
+    <textarea id="ship-address" rows="3" maxlength="300" autocomplete="street-address" placeholder="Name, street, apartment, city, state, ZIP" oninput="state.shipAddress = this.value">${esc(state.shipAddress || '')}</textarea>
+    <div class="field-help">Where I should mail it. Only I see this.</div></div>`;
+}
 function renderDeliveryChoice() {
   const fee = (Number(currentRules().shippingFee) || 0).toFixed(2), pick = state.delivery === 'pickup';
   return `<fieldset class="delivery-choice" id="delivery-choice"><legend>How do you want to get it?</legend>
@@ -8285,7 +8292,7 @@ function renderDeliveryChoice() {
 }
 function renderBeforeSend() {
   const sum = renderPreorderSummary(), gift = renderGiftCard(), q = renderQueueNotice(), del = renderDeliveryChoice();
-  return `<div class="card before-send step-card step-3 ${stepDone(3) ? 'step-done' : ''}" data-step="3" id="before-send"><h3 class="card-title">${stepChip(3)} Before you send</h3>${del}${sum}${gift}${q}</div>`;
+  return `<div class="card before-send step-card step-3 ${stepDone(3) ? 'step-done' : ''}" data-step="3" id="before-send"><h3 class="card-title">${stepChip(3)} Before you send</h3>${del}${renderShipAddress()}${sum}${gift}${q}</div>`;
 }
 
 async function setSoonShowAt(v) { await saveSoonIdeas([...(state.settings.soonIdeas || [])], { soonShowAt: Math.max(0, parseInt(v, 10) || 0) }); }
