@@ -1689,7 +1689,7 @@ const STATES = {
     await owner.click('text=Show all orders');
     assert(await owner.locator('.card[id^="numbers-"]').count() > 1, 'Show all orders');
     await owner.click('nav.nav .nav-tab:has-text("Designs")');
-    assert((await owner.locator('nav.sub-nav .sub-tab').allTextContents()).map(x => x.replace(/\d+$/, '')).join('|') === 'Designs|Add a design (wizard)|Calculator & Models', 'Designs sub-menu');
+    assert((await owner.locator('nav.sub-nav .sub-tab').allTextContents()).map(x => x.replace(/\d+$/, '')).join('|') === 'Designs|Add a design (wizard)|Calculator & Models|Etsy calculator', 'Designs sub-menu');
     await owner.click('.sub-tab:has-text("Calculator")');
     await owner.waitForSelector('#owner-calc-print-time');
     await owner.close();
@@ -3719,6 +3719,24 @@ const STATES = {
     assert(rows.length && rows.every(r => !(r.site > 0) || r.etsy > r.site), JSON.stringify(rows));
     assert((await page.textContent('#etsy-table')).includes('$'), 'list is empty');
     assert(!page.errors.length, page.errors.join('; '));
+    await page.close();
+  });
+  await check('Etsy calculator page: same money after fees, shipping and ad fee, on phone and desktop', async () => {
+    const page = await open(fixtures(), { width: 390 });
+    await page.evaluate(asOwner('etsycalc'));
+    await page.waitForSelector('#etsy-calculator');
+    await page.fill('#ec-now', '25');
+    assert((await page.textContent('#ec-price')) === '$28.99', await page.textContent('#ec-out'));
+    await page.fill('#ec-ship', '5');
+    await page.selectOption('#ec-ad', '15');
+    const q = await page.evaluate(() => etsyQuote(25, 5, 15, shopRules(state.settings)));
+    assert(q.got >= 30 && q.got < 31.5 && (await page.textContent('#ec-price')) === '$' + q.item.toFixed(2), JSON.stringify(q));
+    const big = await page.evaluate(() => etsyQuote(2000, 0, 15, shopRules(state.settings)));
+    assert(big.ad === 100 && big.got >= 2000, JSON.stringify(big));
+    assert(await page.evaluate(() => document.documentElement.scrollWidth) <= 390, 'sideways scroll');
+    await page.addScriptTag({ content: AXE });
+    const bad = await page.evaluate(async () => (await axe.run({ exclude: ['.build-badge'] }, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag22aa', 'best-practice'] } })).violations.map(v => v.id));
+    assert(!bad.length && !page.errors.length, bad.concat(page.errors).join('; '));
     await page.close();
   });
   await check('prices and wording are edited in Site Settings; sent quotes keep their prices', async () => {
