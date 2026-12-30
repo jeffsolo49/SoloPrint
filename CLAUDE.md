@@ -79,6 +79,8 @@ When a request is sent and every item has an automated price (`isBatchQuoteReady
 
 Settings > Prices has "Etsy price list" (`renderEtsyPrices`, features.js; `etsyPrice(site, rules, addOn)` is shared in email-templates.js): each design's site price and the Etsy price that keeps it after Etsy's fees, `(site + etsyFeeFixed) / (1 - etsyFeePct/100)` rounded up to end in `etsyEnd` (.99); add-ons and variations skip the fixed fee. Defaults are 9.5%, $0.45, .99, editable in the "Etsy prices" boxes (rules, so `cleanRules` keeps them). Designs priced by the calculation get a row per material (`etsyColorTiers`: black or white, a regular color, a special color, each with its own $/g), set-price designs one row; optional parts become "+ Part" add-on rows. There is also a one-price calculator and "Copy this list". Nothing is saved except the three fee rules.
 
+Designs > "Etsy calculator" (`etsycalc` tab, `renderEtsyCalcPage`, `etsyQuote`, features.js; owner only) takes one price plus shipping and an Offsite Ads rate and shows the Etsy price with each fee, using the same three rules. Nothing is saved.
+
 ## Color ideas: reverse, save, share
 
 On a design with parts and a color-ideas picture, customers see "Reverse colors" (`reverseColors`, `reverseCmColors`; only when exactly 2 different colors are on show; also on the request form's part colors, `reversePartColors`),

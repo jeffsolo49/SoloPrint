@@ -106,13 +106,65 @@ function etsyPrice(site, rules, addOn) {
   if (!(price > 0)) return 0;
   const pct = Math.min(90, Math.max(0, Number(rules.etsyFeePct) || 0)) / 100;
   const fixed = addOn ? 0 : Math.max(0, Number(rules.etsyFeeFixed) || 0);
-  const raw = Math.round((price + fixed) / (1 - pct) * 1e6) / 1e6, end = Number(rules.etsyEnd);
+  return etsyRoundUp((price + fixed) / (1 - pct), rules.etsyEnd);
+}
+// Rounds an Etsy price up to the owner's ending (.99), else up to the next cent.
+function etsyRoundUp(value, ending) {
+  const raw = Math.round(value * 1e6) / 1e6, end = Number(ending);
   if (end > 0 && end < 1) {
     let p = Math.floor(raw) + end;
     if (p < raw - 1e-9) p += 1;
     return Math.round(p * 100) / 100;
   }
   return Math.ceil(raw * 100 - 1e-9) / 100;
+}
+// Etsy calculator (Designs > Etsy calculator): one price at a time, with shipping, Etsy's ads and where the money goes.
+// Uses the same fee rules as the price list. ad is the Offsite Ads % (0, 12 or 15), which Etsy caps at $100. null without a price.
+function etsyQuote(now, ship, ad, rules) {
+  const price = Number(now), s = Math.max(0, Number(ship) || 0);
+  if (!(price > 0)) return null;
+  const pct = Math.min(70, Math.max(0, Number(rules.etsyFeePct) || 0)) / 100, a = (Number(ad) || 0) / 100;
+  const fixed = Math.max(0, Number(rules.etsyFeeFixed) || 0), keep = price + s;
+  let total = (keep + fixed) / (1 - pct - a);
+  if (total * a > 100) total = (keep + fixed + 100) / (1 - pct);
+  const item = etsyRoundUp(Math.max(0, total - s), rules.etsyEnd), paid = item + s;
+  const fees = paid * pct, adFee = Math.min(100, paid * a);
+  return { item, ship: s, paid, pct: pct * 100, fees, fixed, ad: adFee, keep, got: paid - fees - fixed - adFee };
+}
+function renderEtsyCalcPage() {
+  const c = state.etsyCalc || (state.etsyCalc = { now: '', ship: '', ad: '0' });
+  const field = (key, label) => `<div class="field"><label for="ec-${key}">${label}</label>
+    <input type="number" id="ec-${key}" min="0" step="0.01" inputmode="decimal" value="${esc(c[key])}" oninput="etsyCalcInput('${key}', this.value)" /></div>`;
+  return `<div class="card" id="etsy-calculator">
+    <h2 class="card-title">Etsy calculator</h2>
+    <p class="field-help" style="margin-top:0;">Type what you charge now. You get the Etsy price that leaves you the same money after Etsy's fees. Nothing is saved.</p>
+    <div class="row2">${field('now', 'Price you charge now ($)')}${field('ship', 'Shipping the buyer pays ($)')}</div>
+    <div class="field"><label for="ec-ad">Could the sale come from an Etsy ad (Offsite Ads)?</label>
+      <select id="ec-ad" onchange="etsyCalcInput('ad', this.value)">${[['0', 'No / ads off'], ['15', 'Yes, 15% (under $10,000 a year on Etsy)'], ['12', 'Yes, 12% (over $10,000 a year)']]
+        .map(([v, l]) => `<option value="${v}" ${c.ad === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div id="ec-out" aria-live="polite">${renderEtsyCalcResult()}</div>
+    <p class="field-help">The fee amounts and the .99 ending are the ones in Settings &gt; Prices, shared with your Etsy price list. <a href="https://www.etsy.com/legal/fees/" target="_blank" rel="noopener">Etsy's current fees</a></p>
+    <button type="button" class="btn-sm" id="ec-settings" onclick="state.settingsTab = 'prices'; setOwnerTab('settings')">Change the fees</button>
+  </div>`;
+}
+function renderEtsyCalcResult() {
+  const c = state.etsyCalc, q = etsyQuote(c.now, c.ship, c.ad, shopRules(state.settings));
+  if (!q) return '<div class="price-preview-box">Type your current price to see the Etsy price.</div>';
+  const row = (label, amount) => `<tr><th scope="row">${label}</th><td>${amount}</td></tr>`;
+  return `<div class="price-preview-box">List it on Etsy for <strong class="etsy-calc-price" id="ec-price">$${q.item.toFixed(2)}</strong>${q.ship ? ` plus $${q.ship.toFixed(2)} shipping` : ''}</div>
+    <table class="etsy-price-table"><tbody>
+      ${row('Buyer pays (before tax)', `$${q.paid.toFixed(2)}`)}
+      ${row(`Etsy fees (${Number(q.pct.toFixed(2))}%)`, `−$${q.fees.toFixed(2)}`)}
+      ${row('Etsy fee per sale', `−$${q.fixed.toFixed(2)}`)}
+      ${q.ad ? row('Etsy ad fee', `−$${q.ad.toFixed(2)}`) : ''}
+      ${row('<strong>You get</strong>', `<strong>$${q.got.toFixed(2)}</strong>`)}
+      ${row('What you get now', `$${q.keep.toFixed(2)}`)}
+    </tbody></table>`;
+}
+function etsyCalcInput(key, value) {
+  state.etsyCalc[key] = value;
+  const out = document.getElementById('ec-out');
+  if (out) out.innerHTML = renderEtsyCalcResult();
 }
 function etsyColorTiers() {
   const cs = state.settings.colors || [], isBW = c => !c.special && /^(black|white)$/i.test(String(c.name).trim());
@@ -2569,6 +2621,8 @@ const OWNER_WIKI = [
     steps: ['Tap "Read an Amazon invoice" (Money & Sales > Expenses, or Settings > Filament & colors > Stock on hand).', 'Pick the invoice PDF, the saved Order Details page, a screenshot or a photo.', 'Check what it read: only filament is added (glue, nozzles and so on are crossed out). Fix any color, grams or cost.', 'Tap "Add to purchases and stock": the cost goes into expenses, the grams onto that color\'s stock, and new colors into your colors.'], go: ['money'] },
   { id: 'ads', area: 'Money', title: 'Track what you spend on ads', keys: 'ads advertising facebook instagram flyers marketing',
     steps: ['Money & Sales > Ad costs: date, where the ad ran, amount, then "Add ad cost".', 'You see the total, a split by place, and ad cost per paid order. Etsy Ads go in the Etsy card instead.'], go: ['money'] },
+  { id: 'etsy-calc', area: 'Designs', title: 'Work out what to charge on Etsy', keys: 'etsy calculator price fees same profit charge markup offsite ads shipping',
+    steps: ['Designs > Etsy calculator.', 'Type the price you charge now, and the shipping the buyer pays if any.', 'Pick whether the sale could come from an Etsy ad. "List it on Etsy for" shows the price, with each fee under it.', '"Change the fees" opens Settings > Prices.'], go: ['etsycalc'] },
   { id: 'etsy-upload', area: 'Money', title: 'Bring in Etsy sales (CSV files, a whole year at once)', keys: 'etsy csv orders order items statement upload import download data fees shipping labels',
     steps: ['On Etsy: Shop Manager, Settings, Options, Download Data. Download the Orders file (and Order Items for item names). For fees and labels: Finances, Monthly statements, Download CSV.', 'Money & Sales > Etsy sales > "Upload Etsy files". Pick all of them at once (up to 60, like two years).', 'Check the preview, then "Add to my sales". Uploading the same files again never counts anything twice; newer files add only what\'s new.'], go: ['money'] },
   { id: 'etsy-edit', area: 'Money', title: 'Fix or type an Etsy sale by hand; yearly summaries', keys: 'etsy edit sale by hand summary yearly activity material grams refund',

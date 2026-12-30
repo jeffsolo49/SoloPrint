@@ -1477,7 +1477,7 @@ function renderClientApp() {
 function ownerSection() {
   const t = state.ownerTab;
   if (['clients', 'numbers', 'orders', 'etsytodo', 'inbox'].includes(t)) return 'dashboard';
-  if (['calculator', 'library', 'newdesign'].includes(t)) return 'gallery';
+  if (['calculator', 'library', 'newdesign', 'etsycalc'].includes(t)) return 'gallery';
   if (['practice', 'preview', 'newlook'].includes(t)) return 'help';   // Practice order and Preview sit under Help
   return t;
 }
@@ -1485,7 +1485,7 @@ function renderOwnerSubNav() {
   const sec = ownerSection(), t = state.ownerTab;
   const moreTabs = sec === 'dashboard' ? [['etsytodo', 'To make'], ['numbers', 'Fix numbers']] : [];
   const tabs = sec === 'dashboard' ? [['dashboard', 'Orders'], ['inbox', 'Inbox']]
-    : sec === 'gallery' ? [['gallery', 'Designs'], ['newdesign', 'Add a design (wizard)'], ['calculator', 'Calculator & Models']]
+    : sec === 'gallery' ? [['gallery', 'Designs'], ['newdesign', 'Add a design (wizard)'], ['calculator', 'Calculator & Models'], ['etsycalc', 'Etsy calculator']]
     : sec === 'help' ? [['help', 'Help'], ['practice', 'Practice & preview'], ['newlook', 'New look preview']] : null;
   if (!tabs) return '';
   const libCount = sortedLibraryEntries().length;
@@ -2398,7 +2398,7 @@ function renderOwnerApp() {
   return `
     ${renderOwnerNav()}
     <main class="main owner-main" id="main" tabindex="-1">
-      <h1 class="sr-only">SoloPrint owner: ${esc({ dashboard: 'Orders', practice: 'Practice order', calculator: 'Calculator and saved models', gallery: 'Designs', settings: 'Settings', money: 'Money and sales', numbers: 'Numbers' }[MERGED_TABS[state.ownerTab] || state.ownerTab] || 'Orders')}</h1>
+      <h1 class="sr-only">SoloPrint owner: ${esc({ dashboard: 'Orders', practice: 'Practice order', calculator: 'Calculator and saved models', etsycalc: 'Etsy calculator', gallery: 'Designs', settings: 'Settings', money: 'Money and sales', numbers: 'Numbers' }[MERGED_TABS[state.ownerTab] || state.ownerTab] || 'Orders')}</h1>
       ${state.showPasswordForm && !(state.ownerTab === 'settings' && (SETTINGS_TAB_ALIASES[state.settingsTab] || state.settingsTab) === 'account') ? renderSetPasswordCard() : ''}
       ${renderOwnerSubNav()}
       ${state.loadFailed ? `<div class="alert error" style="display:block;" role="alert" id="load-failed">Your orders and money info didn't load, so pages may look empty. Nothing is deleted. <button type="button" class="btn-sm" onclick="loadBatches().then(render)">Try again</button> If it keeps happening, tap Logout and log back in.</div>` : ''}
@@ -2420,6 +2420,8 @@ function renderOwnerApp() {
         ? renderMoneyFolds(renderOwnerMoneyPage() + renderVenmoLinkCard() + renderOwnerOrdersList() + renderOwnerAnalyticsPage())
         : state.ownerTab === 'gallery'
         ? renderOwnerGalleryPage()
+        : state.ownerTab === 'etsycalc'
+          ? renderEtsyCalcPage()
         : state.ownerTab === 'newdesign'
           ? renderDesignWizard()
         : state.ownerTab === 'calculator' || state.ownerTab === 'library'
