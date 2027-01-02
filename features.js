@@ -3628,6 +3628,7 @@ const SITE_TEXT = [
     ['pay_payment_received', 'Payment: paid', 'Payment Received'],
   ]],
   ['Your messages (only you see these)', [
+    ['emailCheckNote', 'After a request is sent: the note about the confirmation email and spam ({email} = their address)', "I'm sending a short email to {email} to confirm I have your address right. It can take a few minutes. Please check that it didn't land in your spam or junk folder, and if it did, mark it \"not spam\" so my quote and updates reach you. If nothing arrives, the address may have a typo: send me a message and I'll fix it."],
     ['firstReply', 'Starting text of your first message on an order ({name} = their first name, {item} = what they asked for)', "Hi {name}, thanks for your request for {item}! I'm looking it over now and will have a quote for you soon. "],
   ]]
 ];
@@ -7316,6 +7317,7 @@ async function preorderContinue(gid) {
   try { await saveLead(lead); } catch (e) { try { localStorage.setItem(LEAD_KEY, JSON.stringify({ ...lead, pending: true })); } catch (e2) { /* ignore */ } }
   render();
   document.getElementById('work-price')?.scrollIntoView({ block: 'center' });
+  softNote('Thanks! Emails from me can land in spam, so check there and mark me "not spam".');
 }
 // The colors and options a customer picked on the pre-order page, in words (saved with their lead and shown to the owner).
 function preorderPickText(g) {
@@ -7940,7 +7942,7 @@ async function sendNotifyColor() {
   try { await saveLead(lead); } catch (e) { try { localStorage.setItem(LEAD_KEY, JSON.stringify({ ...lead, pending: true })); } catch (e2) { /* ignore */ } }
   state.notifyFor = null;
   refreshDesignPrice(a.gid, '');
-  softNote("Got it. I'll email you when it's back.");
+  softNote("Got it. I'll email you when it's back. Emails from me can land in spam, so check there and mark me \"not spam\".");
 }
 
 function blankGalleryItemFor(g) { return { ...blankItem(), ...galleryItemFields(g), mode: 'gallery' }; }
@@ -8128,7 +8130,7 @@ async function sendSoon() {
   try { const v = soonVotes(); v[id] = true; localStorage.setItem(SOON_VOTES_KEY, JSON.stringify(v)); } catch (e) { /* ignore */ }
   state.soonFor = '';
   render();
-  softNote("Thanks! I'll let you know if I make it.");
+  softNote("Thanks! I'll email you if I make it. Emails from me can land in spam, so check there and mark me \"not spam\".");
 }
 
 // Owner: Designs > "Ideas coming soon".
@@ -8516,6 +8518,7 @@ function renderSentNote() {
   return `<div class="alert success sent-note" id="sent-note" role="status" style="display:block;"><strong>Thank you! I've received your request for ${n.n} item${n.n === 1 ? '' : 's'}.</strong>
     <div>I'll look it over and email a quote to ${esc(n.email)}${state.settings.about.replyTime ? ` (${esc(state.settings.about.replyTime.replace(/^I\s+/i, 'I '))})` : ''}. ${payNow ? 'You can pay the automated price now, or wait for the quote: it is up to you.' : 'Nothing is charged until you tap "Looks good" on the quote.'} Your request is below, and you can track it here.</div>
     ${payNow}
+    <div class="email-check-note" id="email-check-note"><strong>Watch for my email.</strong> ${esc(t('emailCheckNote').replace(/\{email\}/g, n.email))}</div>
     <div class="what-next" id="what-next"><strong>What happens next</strong>
       <ol><li>I email you a quote.</li><li>You tap "Looks good".</li><li>${payNow ? 'If you have not paid already, you' : 'You'} pay once by Venmo${(Number(currentRules().shippingFee) || 0) > 0 ? ` (a $${(Number(currentRules().shippingFee) || 0).toFixed(2)} shipping deposit is included when it ships; the unused part is refunded)` : ''}.</li><li>I print it and ship it, and you can follow along under Your Order Status.</li></ol>
       <div>Changed your mind? You get a full refund until I start printing.</div></div>
