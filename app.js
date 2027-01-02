@@ -2282,7 +2282,7 @@ function renderLinksForm() {
     </div>
     <button class="btn-primary" id="links-send" onclick="sendMyLinks()">Email me my links</button>
     <div class="alert error" id="history-err"></div>
-    ${state.linksNote === 'sent' ? `<div class="alert success" style="display:block;">If there are requests under that email, I've sent your links. Check your inbox (and spam). It can take a few minutes.</div>` : ''}`;
+    ${state.linksNote === 'sent' ? `<div class="alert success" style="display:block;">If there are requests under that email, I've sent your links. Check your inbox, and your spam or junk folder too: if my email landed there, mark it "not spam". It can take a few minutes.</div>` : ''}`;
 }
 
 function renderMyJobsTab() {
