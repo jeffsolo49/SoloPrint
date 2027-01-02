@@ -2447,7 +2447,7 @@ const STATES = {
     await page.evaluate(asOwner('money'));
     await page.waitForFunction(() => [...document.querySelectorAll('#jump-nav .jump-btn')].some(b => b.textContent === 'Etsy sales'));
     const names = await page.$$eval('#jump-nav .jump-btn', els => els.map(e => e.textContent));
-    assert(names.includes('Etsy sales') && names.includes('Expenses in 2026'), JSON.stringify(names));
+    assert(names.includes('Etsy sales') && names.includes('Expenses in ' + new Date().getFullYear()), JSON.stringify(names));
     assert(await page.isVisible('#jump-nav .jump-btn') && !(await page.isVisible('.jump-toggle')), 'buttons show on the side');
     await page.click('.jump-btn:has-text("Etsy sales")');
     await page.waitForFunction(() => document.querySelector('.jump-btn.active').textContent === 'Etsy sales');
